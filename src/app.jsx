@@ -2147,6 +2147,7 @@ function AuthGate({children}){
             {href:'/skandinavien.html',label:'Skandinavien'},
             {href:'/lefkada.html',     label:'Lefkada'},
             {href:'/peloponnes.html',  label:'Peloponnes'},
+            {href:'/italia.html',      label:'Italien'},
             {href:'/vergleich.html',   label:'Vergleich'},
             {href:'/watcher.html',     label:'Watcher'},
             {href:'/alarm.html',       label:'Windalarm'},
@@ -4168,6 +4169,7 @@ function App() {
         <a href="/spanien.html" style={{color:C.sky,textDecoration:"none"}}>🇪🇸 Spanien</a>
         <a href="/lefkada.html" style={{color:C.sky,textDecoration:"none"}}>Lefkada</a>
         <a href="/peloponnes.html" style={{color:C.sky,textDecoration:"none"}}>Peloponnes</a>
+        <a href="/italia.html" style={{color:C.sky,textDecoration:"none"}}>🇮🇹 Italien</a>
         <a href="/vergleich.html" style={{color:C.sky,textDecoration:"none"}}>Vergleich</a>
         <a href="/watcher.html" style={{color:C.sky,textDecoration:"none"}}>🔭 Watcher</a>
         <a href="/alarm.html" style={{color:C.sky,textDecoration:"none"}}>Windalarm</a>
