@@ -651,6 +651,59 @@
           "vergleichRegion": "Peloponnes"
         }
       ]
+    },
+    "italia": {
+      "title": "Italien",
+      "emoji": "🇮🇹",
+      "page": "/italia.html",
+      "center": [
+        43.2,
+        13.2
+      ],
+      "zoom": 6,
+      "model": null,
+      "sst": true,
+      "vergleichRegions": [
+        "Italien"
+      ],
+      "spots": [
+        {
+          "id": "it_talamone",
+          "name": "Talamone",
+          "emoji": "⛵",
+          "desc": "Tramontane / Libeccio · Toskana-Küste",
+          "lat": 42.555,
+          "lon": 11.136,
+          "shoreNote": "Südlich des Argentario · Thermik und Tramontane",
+          "color": "#3ddc84",
+          "offshoreDir": 45,
+          "vergleichRegion": "Italien"
+        },
+        {
+          "id": "a_vieste",
+          "name": "Gargano / Vieste",
+          "emoji": "🏖",
+          "desc": "Bora / Tramontane · Gargano-Halbinsel",
+          "lat": 41.886,
+          "lon": 16.183,
+          "shoreNote": "Ostküste Gargano, Adriatik · Nordost-Winde",
+          "color": "#f07820",
+          "offshoreDir": 270,
+          "vergleichRegion": "Italien"
+        },
+        {
+          "id": "it_chioggia",
+          "name": "Chioggia",
+          "emoji": "🌊",
+          "desc": "Nordadria · Lagunen-Ausgang",
+          "lat": 45.218,
+          "lon": 12.279,
+          "shoreNote": "Südspitze der Venetischen Lagune, E-Exposition",
+          "color": "#3a9ad9",
+          "offshoreDir": 270,
+          "vergleichRegion": "Italien"
+        }
+      ]
     }
   },
   "unpagedSpots": [
@@ -686,17 +739,6 @@
       "lat": 43.449,
       "lon": -3.964,
       "offshoreDir": 180
-    },
-    {
-      "region": "Apulien",
-      "regionColor": "#fb923c",
-      "regionUrl": "/",
-      "id": "a_vieste",
-      "name": "Vieste",
-      "emoji": "🏖",
-      "lat": 41.886,
-      "lon": 16.183,
-      "offshoreDir": 270
     },
     {
       "region": "Kroatien",

@@ -87,8 +87,20 @@ function getAdminDb() {
     // Mirror the column auth.mjs adds, so this handle works even if it connects first.
     try { adminDb.exec("ALTER TABLE user ADD COLUMN disabled INTEGER NOT NULL DEFAULT 0"); }
     catch (e) { /* column already exists */ }
+    try { adminDb.exec("ALTER TABLE user ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0"); }
+    catch (e) { /* column already exists */ }
+    applyAdminEmails(adminDb);
   }
   return adminDb;
+}
+
+// Auto-promote ADMIN_EMAILS owners to is_admin=1 on DB open.
+function applyAdminEmails(db) {
+  const emails = (process.env.ADMIN_EMAILS || "").split(",").map(e => e.trim()).filter(Boolean);
+  for (const email of emails) {
+    try { db.prepare("UPDATE user SET is_admin = 1 WHERE email = ? AND is_admin = 0").run(email); }
+    catch (e) { /* table might not exist yet during first boot */ }
+  }
 }
 
 // Brute-force protection: lock after too many bad attempts
@@ -126,6 +138,35 @@ function adminGuard(req, res) {
     return null;
   }
   adminFails.delete(ip); // reset on success
+  return ip;
+}
+
+// Same as adminGuard but rejections are NOT counted toward the lockout.
+// Use for endpoints that the app polls automatically (active-users).
+function adminGuardSilent(req, res) {
+  const ip = req.ip || req.socket.remoteAddress || "unknown";
+  const now = Date.now();
+  const rec = adminFails.get(ip);
+  if (rec && rec.until > now) {
+    res.status(429).json({ ok: false, error: "Zu viele Fehlversuche. Bitte später erneut." });
+    return null;
+  }
+  const token = req.headers["x-admin-token"] || "";
+  if (!ADMIN_TOKEN) {
+    res.status(403).json({ ok: false, error: "Admin-Funktionen serverseitig nicht aktiviert (ADMIN_TOKEN fehlt)." });
+    return null;
+  }
+  const a = Buffer.from(String(token));
+  const b = Buffer.from(ADMIN_TOKEN);
+  const len = Math.max(a.length, b.length, 32);
+  const pa = Buffer.alloc(len); a.copy(pa);
+  const pb = Buffer.alloc(len); b.copy(pb);
+  const valid = crypto.timingSafeEqual(pa, pb) && a.length === b.length;
+  if (!valid) {
+    res.status(401).json({ ok: false, error: "Nicht autorisiert." });
+    return null; // no fail counter increment
+  }
+  adminFails.delete(ip);
   return ip;
 }
 
@@ -955,7 +996,7 @@ app.get("/api/station/obs-history", async (req, res, next) => {
 
 // Count of users with at least one unexpired Better-Auth session.
 app.get("/api/stats/active-users", (req, res) => {
-  if (!adminGuard(req, res)) return;
+  if (!adminGuardSilent(req, res)) return;
   try {
     const row = getAdminDb().prepare(
       "SELECT COUNT(DISTINCT userId) AS n FROM session WHERE expiresAt > ?"
@@ -996,6 +1037,42 @@ app.post("/api/admin/login", (req, res) => {
   }
   adminFails.delete(ip);
   res.json({ ok: true, token: ADMIN_TOKEN });
+});
+
+// Returns the logged-in user's admin status. Session-based, no fail counting.
+app.get("/api/admin/me", async (req, res) => {
+  try {
+    const { auth } = await import("./src/auth.mjs");
+    const session = await auth.api.getSession({ headers: req.headers });
+    if (!session?.user) return res.json({ ok: true, isAdmin: false });
+    const db = getAdminDb();
+    const row = db.prepare("SELECT is_admin FROM user WHERE id = ?").get(session.user.id);
+    res.json({ ok: true, isAdmin: !!(row?.is_admin) });
+  } catch (e) {
+    res.json({ ok: true, isAdmin: false });
+  }
+});
+
+// Token without password for logged-in admins.
+// X-WF-Admin: 1 header required (CSRF protection: a cross-origin link can't set custom headers).
+app.post("/api/admin/session-login", async (req, res) => {
+  if (req.headers["x-wf-admin"] !== "1") {
+    return res.status(403).json({ ok: false, error: "X-WF-Admin-Header fehlt." });
+  }
+  if (!ADMIN_TOKEN) {
+    return res.status(403).json({ ok: false, error: "Admin nicht konfiguriert (ADMIN_TOKEN fehlt)." });
+  }
+  try {
+    const { auth } = await import("./src/auth.mjs");
+    const session = await auth.api.getSession({ headers: req.headers });
+    if (!session?.user) return res.status(401).json({ ok: false, error: "Nicht eingeloggt." });
+    const db = getAdminDb();
+    const row = db.prepare("SELECT is_admin FROM user WHERE id = ?").get(session.user.id);
+    if (!row?.is_admin) return res.status(403).json({ ok: false, error: "Kein Admin-Zugang." });
+    res.json({ ok: true, token: ADMIN_TOKEN });
+  } catch (e) {
+    res.status(500).json({ ok: false, error: e.message });
+  }
 });
 
 // Run deploy.sh and stream back the combined output
@@ -1046,10 +1123,11 @@ app.get("/api/admin/users", (req, res) => {
   if (!adminGuard(req, res)) return;
   try {
     const db = getAdminDb();
+    const ownerEmails = (process.env.ADMIN_EMAILS || "").split(",").map(e => e.trim()).filter(Boolean);
     const users = db.prepare(
-      "SELECT id, email, name, emailVerified, createdAt, COALESCE(disabled,0) AS disabled " +
+      "SELECT id, email, name, emailVerified, createdAt, COALESCE(disabled,0) AS disabled, COALESCE(is_admin,0) AS is_admin " +
       "FROM user ORDER BY createdAt"
-    ).all();
+    ).all().map(u => ({ ...u, isOwner: ownerEmails.includes(u.email) }));
     res.json({ ok: true, users });
   } catch (e) {
     res.status(500).json({ ok: false, error: e.message });
@@ -1065,8 +1143,11 @@ app.post("/api/admin/users/set-disabled", (req, res) => {
   if (!id) return res.status(400).json({ ok: false, error: "User-ID fehlt." });
   try {
     const db = getAdminDb();
-    if (!db.prepare("SELECT 1 FROM user WHERE id = ?").get(id)) {
-      return res.status(404).json({ ok: false, error: "User nicht gefunden." });
+    const u = db.prepare("SELECT email FROM user WHERE id = ?").get(id);
+    if (!u) return res.status(404).json({ ok: false, error: "User nicht gefunden." });
+    const ownerEmails = (process.env.ADMIN_EMAILS || "").split(",").map(e => e.trim()).filter(Boolean);
+    if (disabled && ownerEmails.includes(u.email)) {
+      return res.status(403).json({ ok: false, error: "Owner-Konten können nicht gesperrt werden." });
     }
     db.prepare("UPDATE user SET disabled = ?, updatedAt = ? WHERE id = ?")
       .run(disabled, new Date().toISOString(), id);
@@ -1077,14 +1158,39 @@ app.post("/api/admin/users/set-disabled", (req, res) => {
   }
 });
 
+// Grant or revoke admin role.
+app.post("/api/admin/users/set-admin", (req, res) => {
+  if (!adminGuard(req, res)) return;
+  const id = req.body && req.body.id;
+  const isAdmin = req.body && req.body.isAdmin ? 1 : 0;
+  if (!id) return res.status(400).json({ ok: false, error: "User-ID fehlt." });
+  try {
+    const db = getAdminDb();
+    const u = db.prepare("SELECT email FROM user WHERE id = ?").get(id);
+    if (!u) return res.status(404).json({ ok: false, error: "User nicht gefunden." });
+    const ownerEmails = (process.env.ADMIN_EMAILS || "").split(",").map(e => e.trim()).filter(Boolean);
+    if (!isAdmin && ownerEmails.includes(u.email)) {
+      return res.status(403).json({ ok: false, error: "Owner-Konten können nicht herabgestuft werden." });
+    }
+    db.prepare("UPDATE user SET is_admin = ?, updatedAt = ? WHERE id = ?")
+      .run(isAdmin, new Date().toISOString(), id);
+    if (!isAdmin) db.prepare("DELETE FROM session WHERE userId = ?").run(id);
+    res.json({ ok: true, id, isAdmin });
+  } catch (e) {
+    res.status(500).json({ ok: false, error: e.message });
+  }
+});
+
 // Reset a user's password. Hashes with Better Auth's own hasher so the new
 // password verifies on the next login, then clears sessions to force re-login.
 app.post("/api/admin/users/reset-password", async (req, res) => {
   if (!adminGuard(req, res)) return;
   const id = req.body && req.body.id;
-  const password = (req.body && req.body.password) || "";
   if (!id) return res.status(400).json({ ok: false, error: "User-ID fehlt." });
-  if (String(password).length < 10) {
+  // If no password provided, generate a secure random one (16 hex chars = 128 bit).
+  const supplied = (req.body && req.body.password) ? String(req.body.password) : null;
+  const password = supplied || crypto.randomBytes(8).toString("hex");
+  if (password.length < 10) {
     return res.status(400).json({ ok: false, error: "Passwort muss mindestens 10 Zeichen haben." });
   }
   try {
@@ -1095,11 +1201,12 @@ app.post("/api/admin/users/reset-password", async (req, res) => {
     if (!acct) return res.status(404).json({ ok: false, error: "Kein Passwort-Konto für diesen User." });
     const { auth } = await import("./src/auth.mjs");
     const ctx = await auth.$context;
-    const hash = await ctx.password.hash(String(password));
+    const hash = await ctx.password.hash(password);
     const now = new Date().toISOString();
     db.prepare("UPDATE account SET password = ?, updatedAt = ? WHERE id = ?").run(hash, now, acct.id);
     db.prepare("DELETE FROM session WHERE userId = ?").run(id);
-    res.json({ ok: true, id });
+    // Return the new password only when it was auto-generated (not when caller supplied it).
+    res.json({ ok: true, id, ...(supplied ? {} : { newPassword: password }) });
   } catch (e) {
     res.status(500).json({ ok: false, error: e.message });
   }
@@ -1119,6 +1226,10 @@ app.post("/api/admin/users/delete", (req, res) => {
     const db = getAdminDb();
     const u = db.prepare("SELECT email FROM user WHERE id = ?").get(id);
     if (!u) return res.status(404).json({ ok: false, error: "User nicht gefunden." });
+    const ownerEmails = (process.env.ADMIN_EMAILS || "").split(",").map(e => e.trim()).filter(Boolean);
+    if (ownerEmails.includes(u.email)) {
+      return res.status(403).json({ ok: false, error: "Owner-Konten können nicht gelöscht werden." });
+    }
     const tx = db.transaction((uid) => {
       db.prepare("DELETE FROM sessions WHERE user_id = ?").run(uid); // clears RESTRICT on spots
       db.prepare("DELETE FROM user WHERE id = ?").run(uid);          // cascades the rest

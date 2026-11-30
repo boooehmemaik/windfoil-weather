@@ -26,7 +26,12 @@ globalThis.WF = WF;
 const R = require('./js/wf-region.js');
 
 const SPOTS = JSON.parse(read('spots.json'));
-const REGION_PAGES = { sardinia: 'sardinia.html', sizilien: 'sizilien.html', spanien: 'spanien.html', skandinavien: 'skandinavien.html' };
+const REGION_PAGES = {
+  sardinia: 'sardinia.html', sizilien: 'sizilien.html',
+  spanien: 'spanien.html', skandinavien: 'skandinavien.html',
+  lefkada: 'lefkada.html', peloponnes: 'peloponnes.html',
+  italia: 'italia.html',
+};
 
 // IDs, die init() per getElementById befüllt. Fehlt eine, bricht init() ab —
 // genau die Klasse Fehler, die der Shell-Umbau einführen könnte.
@@ -37,9 +42,9 @@ for (const [key, page] of Object.entries(REGION_PAGES)) {
   const html = read(page);
 
   test(`${page}: lädt wf-region.js/.css und initialisiert "${key}"`, () => {
-    assert.match(html, /<script src="\/js\/wf-region\.js"><\/script>/, 'Modul nicht geladen');
-    assert.match(html, /<script src="\/js\/wf-scoring\.js"><\/script>/, 'Scoring nicht geladen');
-    assert.match(html, /<link rel="stylesheet" href="\/css\/wf-region\.css" \/>/, 'Stylesheet nicht geladen');
+    assert.match(html, /<script src="\/js\/wf-region\.js(?:\?v=[^"]+)?"><\/script>/, 'Modul nicht geladen');
+    assert.match(html, /<script src="\/js\/wf-scoring\.js(?:\?v=[^"]+)?"><\/script>/, 'Scoring nicht geladen');
+    assert.match(html, /<link rel="stylesheet" href="\/css\/wf-region\.css(?:\?v=[^"]+)?" \/>/, 'Stylesheet nicht geladen');
     const m = html.match(/WFRegion\.init\('([a-z]+)'\)/);
     assert.ok(m, 'WFRegion.init-Aufruf fehlt');
     assert.strictEqual(m[1], key, 'init-Region passt nicht zur Seite');

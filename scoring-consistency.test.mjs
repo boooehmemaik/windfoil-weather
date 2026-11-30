@@ -11,7 +11,8 @@ const read = f => readFileSync(new URL(f, ROOT), 'utf8');
 
 const SCORING_PAGES = [
   'sardinia.html', 'sizilien.html', 'spanien.html',
-  'skandinavien.html', 'vergleich.html',
+  'skandinavien.html', 'lefkada.html', 'peloponnes.html',
+  'italia.html', 'vergleich.html',
 ];
 
 test('kein Scoring-Nachbau: Seiten definieren calcWindow/scoreHour/scoreDay nicht selbst', () => {
@@ -29,7 +30,7 @@ test('kein Scoring-Nachbau: Seiten definieren calcWindow/scoreHour/scoreDay nich
 
 test('alle Scoring-Seiten laden js/wf-scoring.js', () => {
   for (const page of SCORING_PAGES) {
-    assert.match(read(page), /<script src="\/js\/wf-scoring\.js"><\/script>/,
+    assert.match(read(page), /<script src="\/js\/wf-scoring\.js(?:\?v=[^"]+)?"><\/script>/,
       `${page} lädt das Scoring-Modul nicht`);
   }
 });

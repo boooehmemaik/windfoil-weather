@@ -15,7 +15,7 @@ const TRANSLATIONS = {
     loading_connect: "Verbinde mit Open-Meteo…",
     loading_demo_hint: "Bei Verbindungsproblemen werden Demo-Daten geladen",
     // Header
-    version_label: "Weather Intelligence · v3.49.4",
+    version_label: "Weather Intelligence · v3.50.0",
     sport_foil: "Wingfoiling",
     sport_kite: "Kitesurfing",
     // Loc bar
@@ -330,7 +330,7 @@ const TRANSLATIONS = {
     loading_connect: "Connecting to Open-Meteo…",
     loading_demo_hint: "Demo data will be used if connection fails",
     // Header
-    version_label: "Weather Intelligence · v3.49.4",
+    version_label: "Weather Intelligence · v3.50.0",
     sport_foil: "Wingfoiling",
     sport_kite: "Kitesurfing",
     // Loc bar
@@ -648,7 +648,7 @@ function t(key, vars={}) {
 const COMPASS16 = ["N","NNO","NO","ONO","O","OSO","SO","SSO","S","SSW","SW","WSW","W","WNW","NW","NNW"];
 const compass = (deg) => deg==null ? "" : COMPASS16[Math.round(((deg%360)+360)%360/22.5)%16];
 
-// WindFoil Weather Intelligence v3.49.4
+// WindFoil Weather Intelligence v3.50.0
 // Changelog v3.48.4: PWA Safe-Area-Inset Header-Fix fuer iPhone-Notch
 // Changelog v3.48.1: Adresse im Impressum eingetragen
 // Changelog v3.47.0: Impressum + Datenschutz, toten profile-Router entfernt (src/profile.routes.mjs + recalibratePlaningThreshold)
@@ -2569,6 +2569,7 @@ function App() {
   const [users,setUsers]             = useState([]);
   const [usersMsg,setUsersMsg]       = useState("");
   const [pwInputs,setPwInputs]       = useState({}); // userId -> new password draft
+  const [adminIsAdmin,setAdminIsAdmin] = useState(false); // true wenn eingeloggter User selbst Admin ist
 
   useEffect(()=>{
     const t=setInterval(()=>setClock(new Date().toLocaleTimeString("de-DE")),1000);
@@ -3105,6 +3106,40 @@ function App() {
       }
     } catch(e) { setAdminErr("Server nicht erreichbar (läuft der Proxy?)."); }
     setAdminBusy(false);
+  }
+
+  // Öffnet das Admin-Modal und prüft zuerst, ob der eingeloggte User selbst Admin
+  // ist. Falls ja, wird automatisch ein Token via session-login geholt und der
+  // Passwort-Flow übersprungen.
+  async function openAdminModal() {
+    setAdminOpen(true);
+    setAdminErr(""); setAdminOut(""); setAdminTab("actions"); setUsersMsg("");
+    try {
+      const meRes = await fetch("/api/admin/me", { credentials: "include" });
+      const meData = await meRes.json();
+      if (meData.isAdmin) {
+        setAdminIsAdmin(true);
+        setAdminBusy(true);
+        try {
+          const slRes = await fetch("/api/admin/session-login", {
+            method: "POST",
+            credentials: "include",
+            headers: { "X-WF-Admin": "1" },
+          });
+          const slData = await slRes.json();
+          if (slData.ok && slData.token) {
+            setAdminToken(slData.token);
+            setAdminAuthed(true);
+            setAdminErr("");
+          } else {
+            setAdminErr(slData.error || "Session-Login fehlgeschlagen.");
+          }
+        } catch(e) { setAdminErr("Server nicht erreichbar."); }
+        setAdminBusy(false);
+      } else {
+        setAdminIsAdmin(false);
+      }
+    } catch(e) { /* Fehler ignorieren — normaler Passwort-Flow bleibt */ }
   }
   async function adminRun(path, label) {
     setAdminBusy(true); setAdminOut(`▶ ${label}…`); setAdminErr("");
@@ -4124,7 +4159,7 @@ function App() {
       )}
 
       <div style={{background:C.surface,borderTop:`1px solid ${C.border}`,padding:"8px 20px calc(14px + env(safe-area-inset-bottom))",textAlign:"center",fontFamily:"monospace",fontSize:9,color:C.muted,display:"flex",justifyContent:"center",alignItems:"center",gap:24,flexWrap:"wrap"}}>
-        <span>WindFoil Weather Intelligence v3.49.4</span>
+        <span>WindFoil Weather Intelligence v3.50.0</span>
         {userEmail && <span style={{color:C.muted}}>{t('auth_logged_as')}: {userEmail}</span>}
         <span>Open-Meteo · ERA5 ECMWF · Rider-Input</span>
         <span>{t('footer_loc',{name:loc.name})}</span>
@@ -4140,7 +4175,7 @@ function App() {
         <a href="/reise.html" style={{color:C.sky,textDecoration:"none"}}>Reiseplaner</a>
         <a href="/help.html" style={{color:C.sky,textDecoration:"none"}}>{t('footer_help')}</a>
         <a href="/impressum.html" style={{color:C.sky,textDecoration:"none"}}>Impressum</a>
-        <button onClick={()=>{setAdminOpen(true);setAdminErr("");setAdminOut("");setAdminTab("actions");setUsersMsg("");}}
+        <button onClick={openAdminModal}
           title="Admin"
           style={{background:"none",border:"none",color:C.dim,cursor:"pointer",fontSize:12,padding:0}}>⚙</button>
       </div>
@@ -4206,25 +4241,40 @@ function App() {
                         <div key={u.id} style={{background:C.bg,border:`1px solid ${C.border2}`,borderRadius:6,padding:"10px 12px",display:"flex",flexDirection:"column",gap:8}}>
                           <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:8,flexWrap:"wrap"}}>
                             <div style={{minWidth:0}}>
-                              <div style={{fontSize:13,color:C.text,fontWeight:600,display:"flex",alignItems:"center",gap:6}}>
+                              <div style={{fontSize:13,color:C.text,fontWeight:600,display:"flex",alignItems:"center",gap:6,flexWrap:"wrap"}}>
                                 {u.name||"—"}
                                 <span style={{fontSize:10,color:u.disabled?C.stop:C.go}}>{u.disabled?"● gesperrt":"● aktiv"}</span>
+                                {u.isOwner && <span style={{fontSize:10,color:C.caution,background:`${C.caution}22`,border:`1px solid ${C.caution}`,borderRadius:4,padding:"1px 6px"}}>&#128081; Owner</span>}
+                                {!u.isOwner && u.is_admin ? <span style={{fontSize:10,color:C.signal,background:`${C.signal}22`,border:`1px solid ${C.signal}`,borderRadius:4,padding:"1px 6px"}}>&#9881; Admin</span> : null}
                               </div>
                               <div style={{fontSize:11,color:C.muted,fontFamily:"monospace",overflow:"hidden",textOverflow:"ellipsis"}}>{u.email}</div>
                             </div>
-                            <button disabled={adminBusy} onClick={()=>toggleUser(u)}
-                              style={{...S.btnG,borderColor:u.disabled?C.go:C.stop,color:u.disabled?C.go:C.stop,opacity:adminBusy?0.6:1}}>
-                              {u.disabled?"Freischalten":"Sperren"}
-                            </button>
+                            <div style={{display:"flex",gap:6,flexShrink:0,flexWrap:"wrap"}}>
+                              {!u.isOwner && (
+                                <button disabled={adminBusy} onClick={()=>toggleUser(u)}
+                                  style={{...S.btnG,borderColor:u.disabled?C.go:C.stop,color:u.disabled?C.go:C.stop,opacity:adminBusy?0.6:1}}>
+                                  {u.disabled?"Freischalten":"Sperren"}
+                                </button>
+                              )}
+                              {!u.isOwner && (
+                                <button disabled={adminBusy}
+                                  onClick={async()=>{ await adminApi("users/set-admin",{method:"POST",body:JSON.stringify({id:u.id,isAdmin:!u.is_admin})}); await loadUsers(); }}
+                                  style={{...S.btnG,borderColor:u.is_admin?C.stop:C.signal,color:u.is_admin?C.stop:C.signal,opacity:adminBusy?0.6:1}}>
+                                  {u.is_admin?"Admin entziehen":"Admin machen"}
+                                </button>
+                              )}
+                            </div>
                           </div>
-                          <div style={{display:"flex",gap:6}}>
-                            <input type="text" autoComplete="off" placeholder="Neues Passwort (min. 10)"
-                              value={pwInputs[u.id]||""} onChange={e=>setPwInputs(p=>({...p,[u.id]:e.target.value}))}
-                              style={{...S.inp,flex:1,fontSize:12}} />
-                            <button disabled={adminBusy} style={S.btnG} onClick={()=>resetUserPw(u)}>PW setzen</button>
-                            <button disabled={adminBusy} onClick={()=>deleteUser(u)}
-                              style={{...S.btnG,borderColor:C.stop,color:C.stop,opacity:adminBusy?0.6:1}}>Löschen</button>
-                          </div>
+                          {!u.isOwner && (
+                            <div style={{display:"flex",gap:6}}>
+                              <input type="text" autoComplete="off" placeholder="Neues Passwort (min. 10)"
+                                value={pwInputs[u.id]||""} onChange={e=>setPwInputs(p=>({...p,[u.id]:e.target.value}))}
+                                style={{...S.inp,flex:1,fontSize:12}} />
+                              <button disabled={adminBusy} style={S.btnG} onClick={()=>resetUserPw(u)}>PW setzen</button>
+                              <button disabled={adminBusy} onClick={()=>deleteUser(u)}
+                                style={{...S.btnG,borderColor:C.stop,color:C.stop,opacity:adminBusy?0.6:1}}>Löschen</button>
+                            </div>
+                          )}
                         </div>
                       ))}
                     </div>

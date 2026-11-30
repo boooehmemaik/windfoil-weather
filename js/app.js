@@ -11,7 +11,7 @@ const TRANSLATIONS = {
     loading_connect: "Verbinde mit Open-Meteo\u2026",
     loading_demo_hint: "Bei Verbindungsproblemen werden Demo-Daten geladen",
     // Header
-    version_label: "Weather Intelligence \xB7 v3.49.4",
+    version_label: "Weather Intelligence \xB7 v3.50.0",
     sport_foil: "Wingfoiling",
     sport_kite: "Kitesurfing",
     // Loc bar
@@ -326,7 +326,7 @@ const TRANSLATIONS = {
     loading_connect: "Connecting to Open-Meteo\u2026",
     loading_demo_hint: "Demo data will be used if connection fails",
     // Header
-    version_label: "Weather Intelligence \xB7 v3.49.4",
+    version_label: "Weather Intelligence \xB7 v3.50.0",
     sport_foil: "Wingfoiling",
     sport_kite: "Kitesurfing",
     // Loc bar
@@ -2351,6 +2351,7 @@ function App() {
   const [users, setUsers] = useState([]);
   const [usersMsg, setUsersMsg] = useState("");
   const [pwInputs, setPwInputs] = useState({});
+  const [adminIsAdmin, setAdminIsAdmin] = useState(false);
   useEffect(() => {
     const t2 = setInterval(() => setClock((/* @__PURE__ */ new Date()).toLocaleTimeString("de-DE")), 1e3);
     return () => clearInterval(t2);
@@ -2809,6 +2810,42 @@ function App() {
       setAdminErr("Server nicht erreichbar (l\xE4uft der Proxy?).");
     }
     setAdminBusy(false);
+  }
+  async function openAdminModal() {
+    setAdminOpen(true);
+    setAdminErr("");
+    setAdminOut("");
+    setAdminTab("actions");
+    setUsersMsg("");
+    try {
+      const meRes = await fetch("/api/admin/me", { credentials: "include" });
+      const meData = await meRes.json();
+      if (meData.isAdmin) {
+        setAdminIsAdmin(true);
+        setAdminBusy(true);
+        try {
+          const slRes = await fetch("/api/admin/session-login", {
+            method: "POST",
+            credentials: "include",
+            headers: { "X-WF-Admin": "1" }
+          });
+          const slData = await slRes.json();
+          if (slData.ok && slData.token) {
+            setAdminToken(slData.token);
+            setAdminAuthed(true);
+            setAdminErr("");
+          } else {
+            setAdminErr(slData.error || "Session-Login fehlgeschlagen.");
+          }
+        } catch (e) {
+          setAdminErr("Server nicht erreichbar.");
+        }
+        setAdminBusy(false);
+      } else {
+        setAdminIsAdmin(false);
+      }
+    } catch (e) {
+    }
   }
   async function adminRun(path, label) {
     setAdminBusy(true);
@@ -3402,16 +3439,10 @@ Alle Daten (Spots, Equipment, Sessions, Profil, Einstellungen) werden unwiderruf
     setCustom({ link: "", name: "" });
     setLinkError("");
     setShowLoc(false);
-  } }, t("loc_add_btn")), /* @__PURE__ */ React.createElement("div", { style: { fontSize: 10, color: C.dim, lineHeight: 1.5 } }, t("loc_add_hint")))))), /* @__PURE__ */ React.createElement("div", { style: { background: C.surface, borderTop: `1px solid ${C.border}`, padding: "8px 20px calc(14px + env(safe-area-inset-bottom))", textAlign: "center", fontFamily: "monospace", fontSize: 9, color: C.muted, display: "flex", justifyContent: "center", alignItems: "center", gap: 24, flexWrap: "wrap" } }, /* @__PURE__ */ React.createElement("span", null, "WindFoil Weather Intelligence v3.49.4"), userEmail && /* @__PURE__ */ React.createElement("span", { style: { color: C.muted } }, t("auth_logged_as"), ": ", userEmail), /* @__PURE__ */ React.createElement("span", null, "Open-Meteo \xB7 ERA5 ECMWF \xB7 Rider-Input"), /* @__PURE__ */ React.createElement("span", null, t("footer_loc", { name: loc.name })), /* @__PURE__ */ React.createElement("a", { href: "/sardinia.html", style: { color: C.sky, textDecoration: "none" } }, "\u{1F3DD} Sardinien"), /* @__PURE__ */ React.createElement("a", { href: "/sizilien.html", style: { color: C.sky, textDecoration: "none" } }, "\u{1F3DD} Sizilien"), /* @__PURE__ */ React.createElement("a", { href: "/spanien.html", style: { color: C.sky, textDecoration: "none" } }, "\u{1F1EA}\u{1F1F8} Spanien"), /* @__PURE__ */ React.createElement("a", { href: "/lefkada.html", style: { color: C.sky, textDecoration: "none" } }, "Lefkada"), /* @__PURE__ */ React.createElement("a", { href: "/peloponnes.html", style: { color: C.sky, textDecoration: "none" } }, "Peloponnes"), /* @__PURE__ */ React.createElement("a", { href: "/vergleich.html", style: { color: C.sky, textDecoration: "none" } }, "Vergleich"), /* @__PURE__ */ React.createElement("a", { href: "/watcher.html", style: { color: C.sky, textDecoration: "none" } }, "\u{1F52D} Watcher"), /* @__PURE__ */ React.createElement("a", { href: "/alarm.html", style: { color: C.sky, textDecoration: "none" } }, "Windalarm"), /* @__PURE__ */ React.createElement("a", { href: "/logbuch.html", style: { color: C.sky, textDecoration: "none" } }, "Logbuch"), /* @__PURE__ */ React.createElement("a", { href: "/reise.html", style: { color: C.sky, textDecoration: "none" } }, "Reiseplaner"), /* @__PURE__ */ React.createElement("a", { href: "/help.html", style: { color: C.sky, textDecoration: "none" } }, t("footer_help")), /* @__PURE__ */ React.createElement("a", { href: "/impressum.html", style: { color: C.sky, textDecoration: "none" } }, "Impressum"), /* @__PURE__ */ React.createElement(
+  } }, t("loc_add_btn")), /* @__PURE__ */ React.createElement("div", { style: { fontSize: 10, color: C.dim, lineHeight: 1.5 } }, t("loc_add_hint")))))), /* @__PURE__ */ React.createElement("div", { style: { background: C.surface, borderTop: `1px solid ${C.border}`, padding: "8px 20px calc(14px + env(safe-area-inset-bottom))", textAlign: "center", fontFamily: "monospace", fontSize: 9, color: C.muted, display: "flex", justifyContent: "center", alignItems: "center", gap: 24, flexWrap: "wrap" } }, /* @__PURE__ */ React.createElement("span", null, "WindFoil Weather Intelligence v3.50.0"), userEmail && /* @__PURE__ */ React.createElement("span", { style: { color: C.muted } }, t("auth_logged_as"), ": ", userEmail), /* @__PURE__ */ React.createElement("span", null, "Open-Meteo \xB7 ERA5 ECMWF \xB7 Rider-Input"), /* @__PURE__ */ React.createElement("span", null, t("footer_loc", { name: loc.name })), /* @__PURE__ */ React.createElement("a", { href: "/sardinia.html", style: { color: C.sky, textDecoration: "none" } }, "\u{1F3DD} Sardinien"), /* @__PURE__ */ React.createElement("a", { href: "/sizilien.html", style: { color: C.sky, textDecoration: "none" } }, "\u{1F3DD} Sizilien"), /* @__PURE__ */ React.createElement("a", { href: "/spanien.html", style: { color: C.sky, textDecoration: "none" } }, "\u{1F1EA}\u{1F1F8} Spanien"), /* @__PURE__ */ React.createElement("a", { href: "/lefkada.html", style: { color: C.sky, textDecoration: "none" } }, "Lefkada"), /* @__PURE__ */ React.createElement("a", { href: "/peloponnes.html", style: { color: C.sky, textDecoration: "none" } }, "Peloponnes"), /* @__PURE__ */ React.createElement("a", { href: "/vergleich.html", style: { color: C.sky, textDecoration: "none" } }, "Vergleich"), /* @__PURE__ */ React.createElement("a", { href: "/watcher.html", style: { color: C.sky, textDecoration: "none" } }, "\u{1F52D} Watcher"), /* @__PURE__ */ React.createElement("a", { href: "/alarm.html", style: { color: C.sky, textDecoration: "none" } }, "Windalarm"), /* @__PURE__ */ React.createElement("a", { href: "/logbuch.html", style: { color: C.sky, textDecoration: "none" } }, "Logbuch"), /* @__PURE__ */ React.createElement("a", { href: "/reise.html", style: { color: C.sky, textDecoration: "none" } }, "Reiseplaner"), /* @__PURE__ */ React.createElement("a", { href: "/help.html", style: { color: C.sky, textDecoration: "none" } }, t("footer_help")), /* @__PURE__ */ React.createElement("a", { href: "/impressum.html", style: { color: C.sky, textDecoration: "none" } }, "Impressum"), /* @__PURE__ */ React.createElement(
     "button",
     {
-      onClick: () => {
-        setAdminOpen(true);
-        setAdminErr("");
-        setAdminOut("");
-        setAdminTab("actions");
-        setUsersMsg("");
-      },
+      onClick: openAdminModal,
       title: "Admin",
       style: { background: "none", border: "none", color: C.dim, cursor: "pointer", fontSize: 12, padding: 0 }
     },
@@ -3494,7 +3525,7 @@ Alle Daten (Spots, Equipment, Sessions, Profil, Einstellungen) werden unwiderruf
       onClick: () => adminRun("status", "Status")
     },
     "Status"
-  )), adminBusy && /* @__PURE__ */ React.createElement("div", { style: { fontSize: 11, color: C.caution } }, "l\xE4uft\u2026 (kann bis zu 2 Min dauern)"), adminOut && /* @__PURE__ */ React.createElement("pre", { style: { background: C.bg, border: `1px solid ${C.border2}`, borderRadius: 6, padding: "10px 12px", fontSize: 11, color: C.text, fontFamily: "monospace", whiteSpace: "pre-wrap", maxHeight: 340, overflow: "auto", margin: 0 } }, adminOut)), adminTab === "users" && /* @__PURE__ */ React.createElement("div", { style: { display: "flex", flexDirection: "column", gap: 10 } }, /* @__PURE__ */ React.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center" } }, /* @__PURE__ */ React.createElement("span", { style: { fontSize: 11, color: C.muted, fontFamily: "monospace" } }, users.length, " Benutzer"), /* @__PURE__ */ React.createElement("button", { style: S.btnG, disabled: adminBusy, onClick: loadUsers }, "\u21BB Aktualisieren")), usersMsg && /* @__PURE__ */ React.createElement("div", { style: { fontSize: 11, color: usersMsg.startsWith("\u2713") ? C.go : C.caution } }, usersMsg), users.length === 0 && !adminBusy && /* @__PURE__ */ React.createElement("div", { style: { fontSize: 11, color: C.dim } }, "Keine Benutzer gefunden."), users.map((u) => /* @__PURE__ */ React.createElement("div", { key: u.id, style: { background: C.bg, border: `1px solid ${C.border2}`, borderRadius: 6, padding: "10px 12px", display: "flex", flexDirection: "column", gap: 8 } }, /* @__PURE__ */ React.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" } }, /* @__PURE__ */ React.createElement("div", { style: { minWidth: 0 } }, /* @__PURE__ */ React.createElement("div", { style: { fontSize: 13, color: C.text, fontWeight: 600, display: "flex", alignItems: "center", gap: 6 } }, u.name || "\u2014", /* @__PURE__ */ React.createElement("span", { style: { fontSize: 10, color: u.disabled ? C.stop : C.go } }, u.disabled ? "\u25CF gesperrt" : "\u25CF aktiv")), /* @__PURE__ */ React.createElement("div", { style: { fontSize: 11, color: C.muted, fontFamily: "monospace", overflow: "hidden", textOverflow: "ellipsis" } }, u.email)), /* @__PURE__ */ React.createElement(
+  )), adminBusy && /* @__PURE__ */ React.createElement("div", { style: { fontSize: 11, color: C.caution } }, "l\xE4uft\u2026 (kann bis zu 2 Min dauern)"), adminOut && /* @__PURE__ */ React.createElement("pre", { style: { background: C.bg, border: `1px solid ${C.border2}`, borderRadius: 6, padding: "10px 12px", fontSize: 11, color: C.text, fontFamily: "monospace", whiteSpace: "pre-wrap", maxHeight: 340, overflow: "auto", margin: 0 } }, adminOut)), adminTab === "users" && /* @__PURE__ */ React.createElement("div", { style: { display: "flex", flexDirection: "column", gap: 10 } }, /* @__PURE__ */ React.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center" } }, /* @__PURE__ */ React.createElement("span", { style: { fontSize: 11, color: C.muted, fontFamily: "monospace" } }, users.length, " Benutzer"), /* @__PURE__ */ React.createElement("button", { style: S.btnG, disabled: adminBusy, onClick: loadUsers }, "\u21BB Aktualisieren")), usersMsg && /* @__PURE__ */ React.createElement("div", { style: { fontSize: 11, color: usersMsg.startsWith("\u2713") ? C.go : C.caution } }, usersMsg), users.length === 0 && !adminBusy && /* @__PURE__ */ React.createElement("div", { style: { fontSize: 11, color: C.dim } }, "Keine Benutzer gefunden."), users.map((u) => /* @__PURE__ */ React.createElement("div", { key: u.id, style: { background: C.bg, border: `1px solid ${C.border2}`, borderRadius: 6, padding: "10px 12px", display: "flex", flexDirection: "column", gap: 8 } }, /* @__PURE__ */ React.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" } }, /* @__PURE__ */ React.createElement("div", { style: { minWidth: 0 } }, /* @__PURE__ */ React.createElement("div", { style: { fontSize: 13, color: C.text, fontWeight: 600, display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" } }, u.name || "\u2014", /* @__PURE__ */ React.createElement("span", { style: { fontSize: 10, color: u.disabled ? C.stop : C.go } }, u.disabled ? "\u25CF gesperrt" : "\u25CF aktiv"), u.isOwner && /* @__PURE__ */ React.createElement("span", { style: { fontSize: 10, color: C.caution, background: `${C.caution}22`, border: `1px solid ${C.caution}`, borderRadius: 4, padding: "1px 6px" } }, "\u{1F451} Owner"), !u.isOwner && u.is_admin ? /* @__PURE__ */ React.createElement("span", { style: { fontSize: 10, color: C.signal, background: `${C.signal}22`, border: `1px solid ${C.signal}`, borderRadius: 4, padding: "1px 6px" } }, "\u2699 Admin") : null), /* @__PURE__ */ React.createElement("div", { style: { fontSize: 11, color: C.muted, fontFamily: "monospace", overflow: "hidden", textOverflow: "ellipsis" } }, u.email)), /* @__PURE__ */ React.createElement("div", { style: { display: "flex", gap: 6, flexShrink: 0, flexWrap: "wrap" } }, !u.isOwner && /* @__PURE__ */ React.createElement(
     "button",
     {
       disabled: adminBusy,
@@ -3502,7 +3533,18 @@ Alle Daten (Spots, Equipment, Sessions, Profil, Einstellungen) werden unwiderruf
       style: { ...S.btnG, borderColor: u.disabled ? C.go : C.stop, color: u.disabled ? C.go : C.stop, opacity: adminBusy ? 0.6 : 1 }
     },
     u.disabled ? "Freischalten" : "Sperren"
-  )), /* @__PURE__ */ React.createElement("div", { style: { display: "flex", gap: 6 } }, /* @__PURE__ */ React.createElement(
+  ), !u.isOwner && /* @__PURE__ */ React.createElement(
+    "button",
+    {
+      disabled: adminBusy,
+      onClick: async () => {
+        await adminApi("users/set-admin", { method: "POST", body: JSON.stringify({ id: u.id, isAdmin: !u.is_admin }) });
+        await loadUsers();
+      },
+      style: { ...S.btnG, borderColor: u.is_admin ? C.stop : C.signal, color: u.is_admin ? C.stop : C.signal, opacity: adminBusy ? 0.6 : 1 }
+    },
+    u.is_admin ? "Admin entziehen" : "Admin machen"
+  ))), !u.isOwner && /* @__PURE__ */ React.createElement("div", { style: { display: "flex", gap: 6 } }, /* @__PURE__ */ React.createElement(
     "input",
     {
       type: "text",

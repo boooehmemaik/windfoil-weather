@@ -150,8 +150,8 @@
     <h2>👥 Benutzer</h2>
     <div class="tbl-wrap">
       <table id="users-table">
-        <thead><tr><th>Name</th><th>E-Mail</th><th>Registriert</th><th>Status</th><th>Aktionen</th></tr></thead>
-        <tbody id="users-body"><tr><td colspan="5" style="color:#3a4a5a;text-align:center;padding:16px">Lade…</td></tr></tbody>
+        <thead><tr><th>Name</th><th>E-Mail</th><th>Registriert</th><th>Status</th><th>Rolle</th><th>Aktionen</th></tr></thead>
+        <tbody id="users-body"><tr><td colspan="6" style="color:#3a4a5a;text-align:center;padding:16px">Lade…</td></tr></tbody>
       </table>
     </div>
     <div class="flash" id="users-flash"></div>
@@ -329,44 +329,71 @@ async function doDeploy() {
 }
 
 // ── Users ────────────────────────────────────────────────────────────────────
+function esc(s) {
+  return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
 async function loadUsers() {
   try {
     const d = await api('/users');
     const tbody = document.getElementById('users-body');
     if (!d.users || !d.users.length) {
-      tbody.innerHTML = '<tr><td colspan="5" style="color:#3a4a5a;text-align:center;padding:16px">Keine Benutzer</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="6" style="color:#3a4a5a;text-align:center;padding:16px">Keine Benutzer</td></tr>';
       return;
     }
-    tbody.innerHTML = d.users.map(u => `
-      <tr>
-        <td>${u.name || '—'}</td>
-        <td style="font-family:monospace;font-size:11px">${u.email}</td>
+    tbody.innerHTML = d.users.map(u => {
+      const roleBadge = u.isOwner
+        ? '<span class="badge" style="background:#f07820;color:#fff">Owner</span>'
+        : u.is_admin
+          ? '<span class="badge badge-ok">Admin</span>'
+          : '<span class="badge" style="background:#1e2d3d;color:#5a7a96">User</span>';
+      const adminBtn = u.isOwner ? '' :
+        `<button class="btn btn-neutral" style="padding:6px 10px;font-size:11px;min-height:32px;margin-left:4px"
+           onclick="setAdmin('${esc(u.id)}',${u.is_admin ? 0 : 1})">${u.is_admin ? 'Admin entziehen' : 'Admin machen'}</button>`;
+      const disableBtn = u.isOwner ? '' :
+        `<button class="btn btn-neutral" style="padding:6px 10px;font-size:11px;min-height:32px"
+           onclick="toggleUser('${esc(u.id)}',${u.disabled ? 0 : 1})">${u.disabled ? 'Freischalten' : 'Sperren'}</button>`;
+      return `<tr>
+        <td>${esc(u.name) || '—'}</td>
+        <td style="font-family:monospace;font-size:11px">${esc(u.email)}</td>
         <td style="color:#5a7a96;font-size:11px">${u.createdAt ? new Date(u.createdAt).toLocaleDateString('de-DE') : '—'}</td>
         <td><span class="badge ${u.disabled ? 'badge-disabled' : 'badge-ok'}">${u.disabled ? 'Gesperrt' : 'Aktiv'}</span></td>
+        <td>${roleBadge}</td>
         <td class="actions">
-          <button class="btn btn-neutral" style="padding:6px 10px;font-size:11px;min-height:32px" onclick="toggleUser('${u.id}',${u.disabled ? 0 : 1})">${u.disabled ? 'Freischalten' : 'Sperren'}</button>
-          <button class="btn btn-neutral" style="padding:6px 10px;font-size:11px;min-height:32px;margin-left:4px" onclick="resetPw('${u.id}','${u.email}')">PW reset</button>
+          ${disableBtn}
+          <button class="btn btn-neutral" style="padding:6px 10px;font-size:11px;min-height:32px;margin-left:4px"
+            onclick="resetPw('${esc(u.id)}','${esc(u.email)}')">PW reset</button>
+          ${adminBtn}
         </td>
-      </tr>`).join('');
+      </tr>`;
+    }).join('');
   } catch(e) {
-    document.getElementById('users-body').innerHTML = `<tr><td colspan="5" style="color:#e05555">Fehler: ${e.message}</td></tr>`;
+    document.getElementById('users-body').innerHTML = `<tr><td colspan="6" style="color:#e05555">Fehler: ${esc(e.message)}</td></tr>`;
   }
 }
 
 async function toggleUser(id, disabled) {
   try {
-    const d = await api('/users/set-disabled', 'POST', { userId: id, disabled });
-    flash('users-flash', d.message || 'Gespeichert', !d.ok);
+    const d = await api('/users/set-disabled', 'POST', { id, disabled });
+    flash('users-flash', d.error || (d.ok ? 'Gespeichert' : 'Fehler'), !d.ok);
+    loadUsers();
+  } catch(e) { flash('users-flash', e.message, true); }
+}
+
+async function setAdmin(id, isAdmin) {
+  try {
+    const d = await api('/users/set-admin', 'POST', { id, isAdmin });
+    flash('users-flash', d.error || (d.ok ? 'Gespeichert' : 'Fehler'), !d.ok);
     loadUsers();
   } catch(e) { flash('users-flash', e.message, true); }
 }
 
 async function resetPw(id, email) {
-  if (!confirm(`Passwort für ${email} zurücksetzen?`)) return;
+  if (!confirm(`Passwort für ${email} zurücksetzen?\n\nEin neues Passwort wird automatisch generiert.`)) return;
   try {
-    const d = await api('/users/reset-password', 'POST', { userId: id });
+    const d = await api('/users/reset-password', 'POST', { id });
     if (d.ok && d.newPassword) alert(`Neues Passwort für ${email}:\n\n${d.newPassword}`);
-    else flash('users-flash', d.message || 'Fehler', !d.ok);
+    else flash('users-flash', d.error || (d.ok ? 'Passwort zurückgesetzt' : 'Fehler'), !d.ok);
   } catch(e) { flash('users-flash', e.message, true); }
 }
 

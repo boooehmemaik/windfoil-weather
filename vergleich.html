@@ -181,14 +181,14 @@
   </div>
 
   <div class="sec-title" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
-    <span>📊 Vollständiges Ranking · alle 48 Spots</span>
+    <span>📊 Vollständiges Ranking · alle 50 Spots</span>
     <div class="filter-row" style="margin:0">
       <button class="filter-btn active" aria-pressed="true" onclick="setFilter('all',this)">Alle</button>
       <button class="filter-btn" aria-pressed="false" onclick="setFilter('Sardinien',this)">Sardinien</button>
       <button class="filter-btn" aria-pressed="false" onclick="setFilter('Sizilien',this)">Sizilien</button>
       <button class="filter-btn" aria-pressed="false" onclick="setFilter('Spanien',this)">Spanien</button>
       <button class="filter-btn" aria-pressed="false" onclick="setFilter('Nordspanien',this)">Nordspanien</button>
-      <button class="filter-btn" aria-pressed="false" onclick="setFilter('Apulien',this)">Apulien</button>
+      <button class="filter-btn" aria-pressed="false" onclick="setFilter('Italien',this)">Italien</button>
       <button class="filter-btn" aria-pressed="false" onclick="setFilter('Kroatien',this)">Kroatien</button>
       <button class="filter-btn" aria-pressed="false" onclick="setFilter('Griechenland',this)">Griechenland</button>
       <button class="filter-btn" aria-pressed="false" onclick="setFilter('Schweden',this)">Schweden</button>
@@ -199,7 +199,7 @@
 
   <div class="tbl-wrap">
     <table id="compare-table">
-      <caption class="visually-hidden">Spot-Vergleich – 48 Spots, 5-Tage-Forecast (9–18 Uhr). Klick auf Spaltenköpfe zum Sortieren.</caption>
+      <caption class="visually-hidden">Spot-Vergleich – 50 Spots, 5-Tage-Forecast (9–18 Uhr). Klick auf Spaltenköpfe zum Sortieren.</caption>
       <thead>
         <tr>
           <th scope="col" data-sk="rank" aria-sort="none" onclick="sortBy('rank')">#<span class="sort-arrow">↕</span></th>
@@ -245,8 +245,8 @@
 
 <script>
 // ═══════════════════════════════════════════════════════════
-// WindFoil Spot-Vergleich — 48 Spots, 5-Tage-Forecast
-// Sardinien(10)+Sizilien(7)+Spanien(5)+Nordspanien(3)+Apulien(1)+Kroatien(4)+Griechenland(3)+Schweden(7)+Finnland(4)+Bayern(4)
+// WindFoil Spot-Vergleich — 50 Spots, 5-Tage-Forecast
+// Sardinien(10)+Sizilien(7)+Spanien(5)+Nordspanien(3)+Italien(3)+Kroatien(4)+Griechenland(3)+Schweden(7)+Finnland(4)+Bayern(4)
 // ═══════════════════════════════════════════════════════════
 
 function tickClock(){
@@ -289,8 +289,10 @@ const ALL_SPOTS = [
   { region:'Nordspanien',  regionColor:'#10b981', regionUrl:'/',              id:'n_valdovino',     name:'Valdoviño',            emoji:'🌊', lat:43.569, lon:-8.172, offshoreDir:90  },
   { region:'Nordspanien',  regionColor:'#10b981', regionUrl:'/',              id:'n_zarautz',       name:'Zarautz',              emoji:'🏄', lat:43.284, lon:-2.167, offshoreDir:180 },
   { region:'Nordspanien',  regionColor:'#10b981', regionUrl:'/',              id:'n_liencres',      name:'Liencres (Cantabria)', emoji:'💨', lat:43.449, lon:-3.964, offshoreDir:180 },
-  // Apulien
-  { region:'Apulien',      regionColor:'#fb923c', regionUrl:'/',              id:'a_vieste',        name:'Vieste',               emoji:'🏖', lat:41.886, lon:16.183, offshoreDir:270 },
+  // Italien
+  { region:'Italien',      regionColor:'#009246', regionUrl:'/italia.html',   id:'it_talamone',     name:'Talamone',             emoji:'⛵', lat:42.555, lon:11.136, offshoreDir:45  },
+  { region:'Italien',      regionColor:'#009246', regionUrl:'/italia.html',   id:'a_vieste',        name:'Gargano / Vieste',     emoji:'🏖', lat:41.886, lon:16.183, offshoreDir:270 },
+  { region:'Italien',      regionColor:'#009246', regionUrl:'/italia.html',   id:'it_chioggia',     name:'Chioggia',             emoji:'🌊', lat:45.218, lon:12.279, offshoreDir:270 },
   // Kroatien
   { region:'Kroatien',     regionColor:'#f43f5e', regionUrl:'/',              id:'k_viganj',        name:'Viganj',               emoji:'💨', lat:43.027, lon:17.277, offshoreDir:45  },
   { region:'Kroatien',     regionColor:'#f43f5e', regionUrl:'/',              id:'k_bol',           name:'Bol / Zlatni Rat',     emoji:'⛵', lat:43.258, lon:16.634, offshoreDir:0   },

@@ -29,13 +29,20 @@ function pageArray(file, name) {
 
 const geo = s => `${s.lat.toFixed(4)},${s.lon.toFixed(4)}`;
 const allSpots = () => [...Object.values(SPOTS.regions).flatMap(r => r.spots), ...SPOTS.unpagedSpots];
-const PAGE_FILE = { sardinia: 'sardinia.html', sizilien: 'sizilien.html', spanien: 'spanien.html', skandinavien: 'skandinavien.html' };
+const PAGE_FILE = {
+  sardinia: 'sardinia.html', sizilien: 'sizilien.html',
+  spanien: 'spanien.html', skandinavien: 'skandinavien.html',
+  lefkada: 'lefkada.html', peloponnes: 'peloponnes.html',
+  italia: 'italia.html',
+};
 
 test('spots.json: enthält alle Spots aus vergleich.html', () => {
   const all = pageArray('vergleich.html', 'ALL_SPOTS');
   const known = new Set(allSpots().map(geo));
+  // All vergleich.html spots must be covered by spots.json.
   assert.deepStrictEqual(all.filter(s => !known.has(geo(s))).map(s => s.name), []);
-  assert.strictEqual(known.size, all.length);
+  // spots.json may contain MORE spots (region pages can have additional spots not in vergleich.html).
+  assert.ok(known.size >= all.length, `spots.json hat ${known.size} Spots, vergleich.html ${all.length}`);
 });
 
 // Dieser Test fehlte, und deshalb liefen zwei ID-Namensräume nebeneinander:
