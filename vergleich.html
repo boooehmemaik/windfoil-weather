@@ -589,6 +589,7 @@ function fitMapToFilter(region) {
 // ── Auto-refresh countdown ─────────────────────────────────
 const REFRESH_INTERVAL = 30 * 60 * 1000;
 let nextRefresh = Date.now() + REFRESH_INTERVAL;
+let lastLoadTime = 0;
 
 setInterval(()=>{
   const rem=Math.max(0,nextRefresh-Date.now());
@@ -597,6 +598,14 @@ setInterval(()=>{
   if(el) el.textContent=m+':'+(s<10?'0':'')+s;
   if(rem<=0){ nextRefresh=Date.now()+REFRESH_INTERVAL; loadAll(); }
 },1000);
+
+// Refresh when tab becomes visible again after being in the background
+document.addEventListener('visibilitychange',()=>{
+  if(!document.hidden && Date.now()-lastLoadTime > REFRESH_INTERVAL){
+    nextRefresh=Date.now()+REFRESH_INTERVAL;
+    loadAll();
+  }
+});
 
 function triggerRefresh(){
   nextRefresh=Date.now()+REFRESH_INTERVAL;
@@ -628,7 +637,7 @@ function sstColor(t) {
 // Open-Meteos Tageskontingent war damit nach rund 126 Aufrufen erschöpft.
 // Der Proxy bündelt und cacht; schlägt er fehl, bleibt der Direktabruf.
 async function fetchBatch(path, field) {
-  const r = await fetch('/api/forecast/'+path, {signal:AbortSignal.timeout(20000)});
+  const r = await fetch('/api/forecast/'+path, {signal:AbortSignal.timeout(20000), cache:'no-cache'});
   if(!r.ok) throw new Error('HTTP '+r.status);
   const j = await r.json();
   if(!j[field] || ALL_SPOTS.some(s => !(s.id in j[field]))) throw new Error('Batch unvollständig');
@@ -717,6 +726,7 @@ async function loadAll() {
   renderWinners();
   updateMapMarkers();
 
+  lastLoadTime = Date.now();
   const now=new Date().toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
   const luEl=document.getElementById('last-updated');
   if(luEl) luEl.textContent='Zuletzt aktualisiert: '+now;

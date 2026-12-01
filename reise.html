@@ -231,7 +231,7 @@ async function loadSpots() {
 }
 
 async function loadForecast() {
-  const r = await fetch('/api/forecast/batch?region=all&days=7', { signal: AbortSignal.timeout(20000) });
+  const r = await fetch('/api/forecast/batch?region=all&days=7', { signal: AbortSignal.timeout(20000), cache: 'no-cache' });
   if (!r.ok) throw new Error('HTTP ' + r.status);
   const j = await r.json();
   if (!j.spots) throw new Error('Antwort ohne Spots');
@@ -486,17 +486,36 @@ function useGeolocation() {
   );
 }
 
+const REFRESH_INTERVAL = 30 * 60 * 1000;
+let nextRefresh = 0;
+let lastLoadTime = 0;
+
 async function reloadForecast() {
   $('btn-reload').disabled = true;
   setNote('Forecast wird geladen…');
   try {
     state.fc = await loadForecast();
+    lastLoadTime = Date.now();
+    nextRefresh = Date.now() + REFRESH_INTERVAL;
     search();
   } catch (e) {
     setNote('Forecast nicht verfügbar: ' + e.message + ' — bitte erneut versuchen.', 'err');
   }
   $('btn-reload').disabled = false;
 }
+
+setInterval(() => {
+  if (nextRefresh > 0 && Date.now() >= nextRefresh) {
+    nextRefresh = Date.now() + REFRESH_INTERVAL;
+    reloadForecast();
+  }
+}, 60_000);
+
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && Date.now() - lastLoadTime > REFRESH_INTERVAL) {
+    reloadForecast();
+  }
+});
 
 ['f-radius', 'f-trip', 'f-min'].forEach(id => $(id).addEventListener('change', search));
 $('f-start').addEventListener('change', () => { setCenterFromSelect(); search(); });
