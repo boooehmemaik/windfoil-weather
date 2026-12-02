@@ -532,7 +532,8 @@ function renderWinners() {
     return sb-sa;
   })[0];
 
-  const makeCard=(emoji,label,spot,val,valLabel,sub)=>`
+  const windTxt=r=>r.wind!=null?'Ø '+r.wind.toFixed(1)+' kn':'Wind –';
+  const makeCard=(emoji,label,row,val,valLabel,sub)=>{const spot=row.spot;return `
     <div class="winner-card" style="border-color:${spot.regionColor}40">
       <div class="winner-label">${emoji} ${label}</div>
       <div class="winner-name" style="color:${spot.regionColor}">${spot.emoji} ${spot.name}</div>
@@ -543,23 +544,23 @@ function renderWinners() {
       <div class="winner-val" style="color:${val.color}">${val.text}</div>
       <div class="winner-sub">${valLabel}</div>
       <div class="winner-sub" style="margin-top:4px;color:#7fa0be">${sub}</div>
-    </div>`;
+    </div>`;};
 
   document.getElementById('winners').innerHTML =
     makeCard('🏆','Bester Wind-Score (5 Tage)',bestWind,
       {color:scoreColor(bestWind.avg),text:bestWind.avg},
       'Ø Score über 5 Tage',
-      'Ø '+bestWind.wind.toFixed(1)+' kn · heute: '+bestWind.d0
+      windTxt(bestWind)+' · heute: '+(bestWind.d0??'–')
     )+
     (warmest?makeCard('🌡️','Wärmster Spot (5 Tage)',warmest,
       {color:tempColor(warmest.temp),text:warmest.temp.toFixed(1)+'°C'},
       'Ø Temperatur 9–18 Uhr',
-      'Wind-Score Ø '+warmest.avg+' · heute: '+warmest.d0
+      'Wind-Score Ø '+warmest.avg+' · heute: '+(warmest.d0??'–')
     ):'<div class="winner-card"><div class="winner-label">🌡️ Wärmster Spot</div><p style="color:#7fa0be;font-size:11px;margin-top:8px">Keine Temperaturdaten</p></div>')+
     (bestCombo?makeCard('⭐','Beste Kombination',bestCombo,
       {color:scoreColor(bestCombo.avg),text:bestCombo.avg+' / '+bestCombo.temp.toFixed(1)+'°C'},
       'Score + Temperatur kombiniert',
-      'Wind '+bestCombo.wind.toFixed(1)+' kn · heute: '+bestCombo.d0
+      windTxt(bestCombo).replace('Ø ','Wind ')+' · heute: '+(bestCombo.d0??'–')
     ):'');
 }
 
