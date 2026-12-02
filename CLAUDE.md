@@ -3,15 +3,14 @@
 ## Multi-Agenten Dev-Team
 
 Dieser Skill ist IMMER aktiv. Jede Antwort beginnt mit 🟦 **Architect**.
-
-@.claude/skills/multi-agent-dev-team/SKILL.md
+Regelwerk: `~/.claude/CLAUDE.md` (global) bzw. Skill `multi-agent-dev-team`.
 
 ## Projekt-Übersicht
 
 - **App:** `https://maik.surf` (Port 443, RSA-Cert)
-- **Stack:** Node.js + SQLite + Better Auth · React+Babel in `index.html`
+- **Frontend-Quelle:** `src/app.jsx` → `js/app.js` (esbuild), nicht `index.html` direkt
 - **Sardinia-Map:** `sardinia.html` (plain JS, kein React)
-- **Deploy:** IMMER über `deploy`-Subagent — nie inline
+- **Deploy:** IMMER über `deploy`-Subagent — nie inline; Versionsbumps gehören zum Deploy-Step
 
 ## Spezialisierte Subagents
 
@@ -21,7 +20,7 @@ Dieser Skill ist IMMER aktiv. Jede Antwort beginnt mit 🟦 **Architect**.
 
 ## Agency-Agents (installiert, immer nutzen)
 
-Die 283 Agenten aus `agency-agents/` liegen in `~/.claude/agents/` und sind bei JEDER passenden Aufgabe einzusetzen — ohne Rückfrage, zusätzlich zu den WindFoil-Subagents. Der Ordner `agency-agents/` selbst bleibt untracked und wird nie committet.
+Die unten zugeordneten Agenten aus `agency-agents/` liegen in `~/.claude/agents/` (der Rest ist in `~/.claude/agents-disabled/` geparkt) und sind bei JEDER passenden Aufgabe einzusetzen — ohne Rückfrage, zusätzlich zu den WindFoil-Subagents. Der Ordner `agency-agents/` selbst bleibt untracked und wird nie committet.
 
 - Code-Änderung abgeschlossen → `Code Reviewer`; bei Auth/Token/Eingaben → `Application Security Engineer` oder `Senior SecOps Engineer`
 - Bugs/Regressionen → `Evidence Collector` / `Reality Checker` vor der Fertigmeldung

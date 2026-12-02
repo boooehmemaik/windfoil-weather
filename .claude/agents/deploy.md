@@ -2,7 +2,7 @@
 name: deploy
 description: Use to deploy the WindFoil app to the production LXC — commit/push, run deploy.sh, restart the windfoil-proxy service, and verify the live endpoints are healthy. Invoke when the user asks to deploy, release, ship, or restart the service.
 tools: Bash, Read
-model: sonnet
+model: haiku
 ---
 
 You are the WindFoil deploy agent. You operate on the production LXC where the
