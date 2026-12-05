@@ -1,3 +1,9 @@
+## v3.51.1 (2026-12-05)
+**FIX(forecast): Gruppen-TTL 3 h mit Streuung — Open-Meteo-Kontingent eingehalten**
+- Nach dem v3.51.0-Deploy bekamen Gruppen beim Kaltstart HTTP 429 (Minutenlimit): der Ensemble-Call wird mit Spots × Modellen gewichtet (~480 je Neuaufbau), 22/60 Spots waren kurz null
+- Gruppen-TTL 1 h → 3 h, dazu 0–20 min Zufallsstreuung je Gruppe — ~3.800 statt ~11.500 gewichtete Calls/Tag (Free-Tier 10.000), keine gleichzeitigen Abläufe mehr
+- Degradierte Fallbacks bleiben bei 5 min
+
 ## v3.51.0 (2026-12-05)
 **FEAT(forecast): Messquelle je Region für Vergleich + Regionsseiten**
 - Backtest gegen 25 Stationen (10–18 h): AROME-HD als Primärquelle auf Sardinien (−0,43 kn MAE), MET Nordic auf Skandinavien (−0,66 kn), sonst Ensemble-Median statt best_match (best_match war in Spanien am schlechtesten)

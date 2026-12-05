@@ -37,9 +37,14 @@ const OM_FORECAST = 'https://api.open-meteo.com/v1/forecast';
 const OM_MARINE = 'https://marine-api.open-meteo.com/v1/marine';
 const OM_ARCHIVE = 'https://archive-api.open-meteo.com/v1/archive';
 
-// Die Modelle rechnen höchstens stündlich neu. Pro Gruppe gehen zwei Calls
-// raus (Träger + Ensemble), ~60 Spots → ~120 gewichtete Calls pro Stunde.
-const CACHE_TTL_MS = 60 * 60_000;
+// Open-Meteo gewichtet den Ensemble-Call mit Spots × Modellen: ~60 Spots ×
+// (1 Träger + 6–7 Modelle) ≈ 480 Calls je Neuaufbau. Bei 1 h TTL wären das
+// ~11.500/Tag — über dem Free-Tier (10.000, geteilt mit dem ML-Backfill).
+// IFS/GFS/ICON rechnen ohnehin nur alle 3–6 h neu, also 3 h (~3.800/Tag).
+const CACHE_TTL_MS = 3 * 60 * 60_000;
+// Ohne Streuung laufen nach einem Restart alle Gruppen in derselben Minute ab
+// und reißen gemeinsam das Minutenlimit (600) — so geschehen beim v3.51.0-Deploy.
+const GROUP_TTL_JITTER_MS = 20 * 60_000;
 // Eine Notlösung (Ensemble-Call gescheitert, Gruppe aus dem Altbestand) soll
 // sich schnell selbst heilen, nicht eine Stunde lang stehen bleiben.
 const DEGRADED_TTL_MS = 5 * 60_000;
@@ -219,7 +224,9 @@ async function buildGroup(g) {
   return { group: g.key, degraded, spots };
 }
 
-const groupTtl = payload => payload.degraded ? DEGRADED_TTL_MS : CACHE_TTL_MS;
+const groupTtl = payload => payload.degraded
+  ? DEGRADED_TTL_MS
+  : CACHE_TTL_MS + Math.round(Math.random() * GROUP_TTL_JITTER_MS);
 
 /** Gruppe aus dem Cache, sonst neu; scheitert der Neubau, der letzte gute
  *  Stand. Ohne den reißt EIN gestörter Call ganz region=all mit — und damit

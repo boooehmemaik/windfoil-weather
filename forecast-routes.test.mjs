@@ -318,8 +318,9 @@ test('/history cacht länger als der Forecast — ERA5 ändert sich täglich', a
   const entries = (await get('/cache')).body.entries;
   const byKey = Object.fromEntries(entries.map(e => [e.key, e.ttlSec]));
   assert.strictEqual(byKey['hist|spanien'], 6 * 3600);
-  assert.strictEqual(byKey['fc|spanien|3'], 3600);
-  assert.strictEqual(byKey['grp|spanien'], 3600);
+  // 3 h plus bis zu 20 min Streuung; die Sicht lebt so lange wie ihre Gruppe.
+  assert.ok(byKey['grp|spanien'] >= 3 * 3600 && byKey['grp|spanien'] <= 3 * 3600 + 1200, `grp ttl ${byKey['grp|spanien']}`);
+  assert.ok(Math.abs(byKey['fc|spanien|3'] - byKey['grp|spanien']) <= 1);
 
   const n = upstream.length;
   await get('/history?region=spanien');
@@ -361,14 +362,14 @@ test('Cache-Control zählt die Restlaufzeit herunter', async () => {
   await get('/batch?region=spanien&days=3');
   const r = await realFetch(base + '/batch?region=spanien&days=3');
   assert.match(r.headers.get('cache-control'), /^public, max-age=\d+$/);
-  assert.ok(Number(r.headers.get('cache-control').match(/\d+/)[0]) <= 3600);
+  assert.ok(Number(r.headers.get('cache-control').match(/\d+/)[0]) <= 3 * 3600 + 1200);
 });
 
 test('/cache zeigt die Einträge für den Health-Check', async () => {
   reset();
   await get('/batch?region=spanien&days=3');
   const r = await get('/cache');
-  assert.strictEqual(r.body.ttlSec, 3600);
+  assert.strictEqual(r.body.ttlSec, 3 * 3600);
   assert.deepStrictEqual(r.body.entries.map(e => e.key).sort(), ['fc|spanien|3', 'grp|spanien']);
   assert.ok(r.body.entries.every(e => e.bytes > 0));
 });
