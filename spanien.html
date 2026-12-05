@@ -13,9 +13,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <link rel="stylesheet" href="/css/wf-region.css?v=3.49.4" />
+  <link rel="stylesheet" href="/css/wf-region.css?v=3.51.0" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="/js/wf-scoring.js?v=3.49.4"></script>
+  <script src="/js/wf-scoring.js?v=3.51.0"></script>
 </head>
 <body>
 
@@ -82,7 +82,7 @@
     <b style="color:#d8e4f0">ℹ️ Methodik</b><br>
     Messpunkte ca. 200 m offshore. Score 0–100 auf Basis Rider-Standardprofil (75 kg · 6 m² Wing · Intermediate).
     Score ≥70 = 🟢 optimal · 40–69 = 🟡 bedingt · &lt;40 = 🔴 ungünstig.
-    Winddaten: Open-Meteo GFS + ECMWF IFS. Temperatur-Strip: ERA5-Tagesmittel 9–18 Uhr.
+    Winddaten: Open-Meteo · <span id="wf-source-info">Ensemble-Median</span> (je Region gegen Messstationen ausgewählt). Temperatur-Strip: ERA5-Tagesmittel 9–18 Uhr.
     <br><br>
     <b style="color:#d8e4f0">📍 Spots</b><br>
     <b>Roses</b> — Nordküste Costa Brava, Golf de Roses. Tramuntana (NW) dominant: kalter Fallwind aus den Pyrenäen, 20–50 kn möglich. Einer der konstantesten Windspots Europas. Bester Zeitraum: Oktober–April.<br>
@@ -100,7 +100,7 @@
 
 <footer class="ftr">
   <span>WindFoil Weather Intelligence</span>
-  <span>Open-Meteo · ERA5 ECMWF · GFS</span>
+  <span>Open-Meteo · <span id="wf-source">Ensemble-Median</span></span>
   <a href="/sardinia.html">Sardinien</a>
   <a href="/sizilien.html">Sizilien</a>
   <a href="/skandinavien.html">Skandinavien</a>
@@ -116,8 +116,8 @@
   <a href="https://paypal.me/boehmemaik" target="_blank" rel="noopener">♥ Spenden</a>
 </footer>
 
-<script src="/js/wind-particles.js?v=3.49.4"></script>
-<script src="/js/wf-region.js?v=3.49.4"></script>
+<script src="/js/wind-particles.js?v=3.51.0"></script>
+<script src="/js/wf-region.js?v=3.51.0"></script>
 <script>WFRegion.init('spanien');</script>
 </body>
 </html>

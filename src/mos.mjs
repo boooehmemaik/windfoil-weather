@@ -48,7 +48,7 @@ export function ensembleApi(indexPath = join(__dirname, 'app.jsx')) {
   const ctx = vm.createContext({ console, pickForecastModel: () => '' });
   _ens = vm.runInContext(
     `${html.slice(a + s.length, b)}
-     ;({ ensembleMembers, admitMembers, quantile, median, combineEnsemble, ENS_CORE })`,
+     ;({ ensembleMembers, admitMembers, quantile, median, combineEnsemble, rescaleGusts, ensembleGridMatches, ENS_CORE })`,
     ctx);
   return _ens;
 }

@@ -226,7 +226,7 @@
 
 <footer class="ftr">
   <span>WindFoil Weather Intelligence</span>
-  <span>Open-Meteo · GFS · 5-Tage-Forecast</span>
+  <span id="wf-source" title="Je Region gegen Messstationen ausgewählt">Open-Meteo · AROME-HD (Sardinien) · MET Nordic (Skandinavien) · sonst Ensemble-Median · 5 Tage</span>
   <nav aria-label="Seitennavigation" style="display:contents">
     <a href="/sardinia.html">Sardinien</a>
     <a href="/sizilien.html">Sizilien</a>
@@ -656,6 +656,8 @@ async function loadForecasts(statusEl) {
       spots[spot.id] ? fulfilled({spot, fc:spots[spot.id]}) : {status:'rejected'});
   } catch(e) {
     console.warn('[vergleich] Batch-Forecast nicht verfügbar, Direktabruf:', e.message);
+    const src=document.getElementById('wf-source');
+    if(src) src.textContent='Open-Meteo · best_match (Notbetrieb, Server nicht erreichbar)';
     let loaded=0;
     return Promise.allSettled(ALL_SPOTS.map(async spot=>{
       const fc=await fetchForecast5(spot.lat,spot.lon);

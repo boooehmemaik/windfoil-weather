@@ -69,16 +69,14 @@
 
   // ── Daten ────────────────────────────────────────────────────────────────
 
-  /** Das weathercode-Feld wird getrennt geholt: regionale Hochauflösungs-
-   *  modelle (AROME) liefern es nicht, nur Wind. */
-  async function fetchForecast(lat, lon, cfg) {
+  /** Notbetrieb ohne eigenen Server: best_match direkt bei Open-Meteo. */
+  async function fetchForecast(lat, lon) {
     const base = { latitude: lat, longitude: lon, forecast_days: 3, timezone: 'auto' };
     const windParams = new URLSearchParams({
       ...base,
       hourly: 'windspeed_10m,windgusts_10m,winddirection_10m,temperature_2m',
       wind_speed_unit: 'ms',
     });
-    if (cfg && cfg.model) windParams.set('models', cfg.model);
     const wxParams = new URLSearchParams({ ...base, hourly: 'weathercode' });
 
     const [windR, wxR] = await Promise.all([
@@ -114,7 +112,7 @@
   /** Ein Request für die ganze Region statt einem pro Spot — der Server bündelt
    *  und cacht. Schlägt er fehl, holen die Spots ihre Daten wieder direkt bei
    *  Open-Meteo: die Seite soll nicht an unserem Proxy hängen. */
-  async function loadForecasts(key, spots, cfg) {
+  async function loadForecasts(key, spots) {
     try {
       const r = await fetch(`/api/forecast/batch?region=${encodeURIComponent(key)}&days=3`,
                             { signal: AbortSignal.timeout(15000) });
@@ -122,15 +120,27 @@
       const j = await r.json();
       // Ein fehlender Spot heißt: spots.json ist neuer als der Server-Cache.
       if (!j.spots || spots.some(s => !(s.id in j.spots))) throw new Error('Batch unvollständig');
+      showSource(j.sourceLabel);
       return j.spots;
     } catch (e) {
       console.warn('[wf-region] Batch-Forecast nicht verfügbar, Direktabruf:', e.message);
       const out = {};
       await Promise.all(spots.map(async s => {
-        try { out[s.id] = await fetchForecast(s.lat, s.lon, cfg); }
+        try { out[s.id] = await fetchForecast(s.lat, s.lon); }
         catch (err) { console.error(`[wf-region] ${s.id}:`, err); out[s.id] = null; }
       }));
+      showSource('best_match (Notbetrieb, Server nicht erreichbar)');
       return out;
+    }
+  }
+
+  /** Quellenangabe kommt vom Server, nicht aus dem HTML — sonst behauptet der
+   *  Footer etwas anderes als die Zahl darüber. */
+  function showSource(label) {
+    if (!label) return;
+    for (const id of ['wf-source', 'wf-source-info']) {
+      const el = document.getElementById(id);
+      if (el) el.textContent = label;
     }
   }
 
@@ -682,7 +692,7 @@
     const grid = document.getElementById('spots-grid');
     grid.innerHTML = SPOTS.map(() => '<div class="loading"><span class="spin">⟳</span></div>').join('');
 
-    const results = await loadForecasts(key, SPOTS, cfg);
+    const results = await loadForecasts(key, SPOTS);
     const sstData = cfg.sst ? await loadSst(key, SPOTS) : null;
     const ctx = { win, sstData };
 

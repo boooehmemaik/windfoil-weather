@@ -13,11 +13,22 @@
 //
 // Regionen kommen aus spots.json, Koordinaten NICHT aus der Anfrage: sonst
 // wäre das hier ein offener Wetter-Proxy für Dritte.
+//
+// Windquelle je Region (Backtest 2026-12 gegen 25 Stationen, Fahrzeit 10–18 h):
+// Basis ist der Ensemble-Median der Hauptapp (derselbe Sentinel-Block wie
+// mos.mjs). Wo ein hochauflösendes Regionalmodell nachweislich besser war,
+// trägt es die Stunden, die es abdeckt (`forecast.primary` in spots.json:
+// AROME-HD auf Sardinien −0.43 kn MAE, MET Nordic in Skandinavien −0.66 kn);
+// danach übernimmt wieder der Median. best_match liefert nur noch Richtung,
+// Temperatur und weathercode — als Windquelle war es in Spanien die schlechteste.
+// Jede Region wird einmal gebaut und von Regionsseite UND Vergleich geteilt:
+// sonst zeigt derselbe Spot auf zwei Seiten zwei Werte.
 // ============================================================================
 import { Router } from 'express';
 import { readFileSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { ensembleApi } from './mos.mjs';
 
 export const forecastRouter = Router();
 
@@ -26,7 +37,13 @@ const OM_FORECAST = 'https://api.open-meteo.com/v1/forecast';
 const OM_MARINE = 'https://marine-api.open-meteo.com/v1/marine';
 const OM_ARCHIVE = 'https://archive-api.open-meteo.com/v1/archive';
 
-const CACHE_TTL_MS = 15 * 60_000;
+// Die Modelle rechnen höchstens stündlich neu. Pro Gruppe gehen zwei Calls
+// raus (Träger + Ensemble), ~60 Spots → ~120 gewichtete Calls pro Stunde.
+const CACHE_TTL_MS = 60 * 60_000;
+// Eine Notlösung (Ensemble-Call gescheitert, Gruppe aus dem Altbestand) soll
+// sich schnell selbst heilen, nicht eine Stunde lang stehen bleiben.
+const DEGRADED_TTL_MS = 5 * 60_000;
+const FETCH_DAYS = 7;             // einmal voll holen, jede days-Anfrage schneidet zu
 // ERA5 wird einmal täglich ergänzt — ein 15-Minuten-Cache würde 96 Calls pro
 // Region und Tag für Daten verbrauchen, die sich einmal ändern.
 const HISTORY_TTL_MS = 6 * 60 * 60_000;
@@ -34,6 +51,19 @@ const HISTORY_DAYS = 14;
 const UPSTREAM_TIMEOUT_MS = 20_000;
 const MAX_COORDS_PER_CALL = 50;   // 40 sind erprobt; darüber wird gestückelt
 const WIND_VARS = 'windspeed_10m,windgusts_10m,winddirection_10m,temperature_2m';
+
+const AROME = 'meteofrance_arome_france_hd';
+const PRIMARY_LABELS = { [AROME]: 'AROME-HD 1.5 km', metno_nordic: 'MET Nordic 1 km' };
+
+// Muss pickForecastModel() in src/app.jsx entsprechen — dort steuert dieselbe
+// Box, ob AROME Member des Medians ist (forecast-routes.test.mjs prüft das).
+function inAromeDomain(lat, lon) {
+  return lat >= 36 && lat <= 47.2 && lon >= 6.5 && lon <= 16;
+}
+function ensembleMembersFor(spot) {
+  const { ENS_CORE } = ensembleApi();
+  return inAromeDomain(spot.lat, spot.lon) ? [AROME, ...ENS_CORE] : [...ENS_CORE];
+}
 
 // ── spots.json ───────────────────────────────────────────────────────────────
 
@@ -49,17 +79,21 @@ function loadSpots() {
   return spotsCache.data;
 }
 
-/** Spots einer Region. "all" ist die Vereinigung aller Regionen plus der
- *  Spots ohne eigene Seite — das ist die Menge, die vergleich.html braucht. */
+const group = (key, spots, fc) => ({ key, spots, primary: fc?.primary || null });
+
+/** Spots einer Region, aufgeteilt in Gruppen mit eigener Windquelle. "all" ist
+ *  die Vereinigung aller Regionen plus der Spots ohne eigene Seite — das ist
+ *  die Menge, die vergleich.html braucht; jede Region behält dabei ihre Quelle. */
 function resolveRegion(key) {
   const j = loadSpots();
   if (key === 'all') {
-    const spots = [...Object.values(j.regions).flatMap(r => r.spots), ...(j.unpagedSpots || [])];
-    return { key, spots, model: null };
+    const groups = Object.entries(j.regions).map(([k, r]) => group(k, r.spots, r.forecast));
+    if (j.unpagedSpots?.length) groups.push(group('_unpaged', j.unpagedSpots, null));
+    return { key, groups, spots: groups.flatMap(g => g.spots) };
   }
+  if (key === '_unpaged' || !Object.hasOwn(j.regions, key)) return null;
   const r = j.regions[key];
-  if (!r) return null;
-  return { key, spots: r.spots, model: r.model || null };
+  return { key, groups: [group(key, r.spots, r.forecast)], spots: r.spots };
 }
 
 // ── Cache ────────────────────────────────────────────────────────────────────
@@ -68,6 +102,8 @@ function resolveRegion(key) {
 // res.send(), nicht ein erneutes Serialisieren von ~200 KB.
 const cache = new Map();
 const inflight = new Map();
+// Letzter vollständiger Stand je Gruppe — Rückfall, wenn ein Neubau scheitert.
+const lastGood = new Map();
 
 function cacheGet(key) {
   const e = cache.get(key);
@@ -77,8 +113,10 @@ function cacheGet(key) {
 }
 
 /** Gleichzeitige Anfragen auf denselben Schlüssel teilen einen Upstream-Call —
- *  ohne das löst ein Cache-Ablauf bei Parallelzugriff N Calls aus. */
-function withCache(key, producer, ttlMs = CACHE_TTL_MS) {
+ *  ohne das löst ein Cache-Ablauf bei Parallelzugriff N Calls aus.
+ *  ttlMs darf eine Funktion sein: eine aus Gruppen zusammengesetzte Antwort
+ *  lebt nur so lange wie ihr ältester Baustein. */
+function withCache(key, producer, ttl = CACHE_TTL_MS) {
   const hit = cacheGet(key);
   if (hit) return Promise.resolve({ body: hit.body, ttlMs: hit.ttlMs, ageSec: Math.round((Date.now() - hit.at) / 1000), cached: true });
 
@@ -88,6 +126,7 @@ function withCache(key, producer, ttlMs = CACHE_TTL_MS) {
   const p = (async () => {
     const payload = await producer();
     const body = JSON.stringify(payload);
+    const ttlMs = typeof ttl === 'function' ? ttl(payload) : ttl;
     cache.set(key, { body, ttlMs, at: Date.now(), exp: Date.now() + ttlMs });
     return { body, ttlMs, ageSec: 0, cached: false };
   })().finally(() => inflight.delete(key));
@@ -123,34 +162,123 @@ async function fetchChunked(base, spots, params) {
   return out;
 }
 
-async function buildForecast(region, days) {
-  const params = { hourly: WIND_VARS, wind_speed_unit: 'ms', forecast_days: String(days), timezone: 'auto' };
-  if (region.model) params.models = region.model;
+const finite = v => typeof v === 'number' && Number.isFinite(v);
 
-  // Regionale HD-Modelle (AROME) liefern kein weathercode, nur Wind. Ohne
-  // Modellangabe kommt es im selben Call mit.
-  const wxSeparately = Boolean(region.model);
-  if (!wxSeparately) params.hourly = `${WIND_VARS},weathercode`;
+function sourceLabel(primary, ens) {
+  const median = ens ? `Ensemble-Median aus ${ens.members.length} Modellen` : null;
+  if (primary && median) return `${PRIMARY_LABELS[primary] || primary} (solange verfügbar) · danach ${median}`;
+  return median || 'best_match (Ensemble nicht verfügbar)';
+}
 
-  const [wind, wx] = await Promise.all([
-    fetchChunked(OM_FORECAST, region.spots, params),
-    wxSeparately
-      ? fetchChunked(OM_FORECAST, region.spots, { hourly: 'weathercode', forecast_days: String(days), timezone: 'auto' })
-          .catch(() => null)   // weathercode ist Dekoration, kein Grund zu scheitern
-      : Promise.resolve(null),
+/** Windreihe eines Spots: Primärmodell, wo es rechnet; sonst Median; sonst Träger. */
+function mergeSpot(carrier, ensH, members, primary) {
+  const { combineEnsemble, rescaleGusts, ensembleGridMatches } = ensembleApi();
+  const usable = ensH && ensembleGridMatches(carrier, ensH);
+  const ens = usable ? combineEnsemble(ensH, members) : null;
+  const prim = usable && primary ? ensH[`windspeed_10m_${primary}`] : null;
+  const carrierWind = carrier.windspeed_10m;
+
+  let primaryHours = 0;
+  const wind = carrierWind.map((c, i) => {
+    if (finite(prim?.[i])) { primaryHours++; return prim[i]; }
+    return finite(ens?.wind[i]) ? ens.wind[i] : c;
+  });
+  const usedPrimary = primaryHours > 0 ? primary : null;
+  return {
+    hourly: { ...carrier, windspeed_10m: wind, windgusts_10m: rescaleGusts(carrier.windgusts_10m, carrierWind, wind) },
+    source: { label: sourceLabel(usedPrimary, ens), primary: usedPrimary, primaryHours, members: ens?.members || [] },
+  };
+}
+
+/** Eine Gruppe, volle FETCH_DAYS. Zwei Calls: der Träger (best_match) liefert
+ *  Richtung, Temperatur, weathercode; der Ensemble-Call nur Windgeschwindigkeit
+ *  je Modell. Fällt der Ensemble-Call aus, bleibt der Träger — lieber eine
+ *  gekennzeichnete schwächere Quelle als eine leere Seite. */
+async function buildGroup(g) {
+  const base = { wind_speed_unit: 'ms', forecast_days: String(FETCH_DAYS), timezone: 'auto' };
+  const membersBySpot = g.spots.map(ensembleMembersFor);
+  const models = [...new Set([...(g.primary ? [g.primary] : []), ...membersBySpot.flat()])];
+
+  const [carrier, ens] = await Promise.all([
+    fetchChunked(OM_FORECAST, g.spots, { ...base, hourly: `${WIND_VARS},weathercode` }),
+    fetchChunked(OM_FORECAST, g.spots, { ...base, hourly: 'windspeed_10m', models: models.join(',') })
+      .catch(e => { console.warn(`[forecast] Ensemble ${g.key} nicht verfügbar:`, e.message); return null; }),
   ]);
 
   const spots = {};
-  region.spots.forEach((s, i) => {
-    const hourly = wind[i]?.hourly;
+  let degraded = !ens;
+  g.spots.forEach((s, i) => {
+    const hourly = carrier[i]?.hourly;
     if (!hourly?.windspeed_10m) { spots[s.id] = null; return; }
-    if (wx?.[i]?.hourly?.weathercode) hourly.weathercode = wx[i].hourly.weathercode;
+    const merged = mergeSpot(hourly, ens?.[i]?.hourly, membersBySpot[i], g.primary);
+    if (!merged.source.members.length) degraded = true;
     // timezone=auto liefert Ortszeit ohne Zone — ohne den Offset kann der
     // Windalarm nicht entscheiden, ob eine Session schon vorbei ist.
-    spots[s.id] = { hourly, utcOffsetSeconds: wind[i]?.utc_offset_seconds ?? null };
+    spots[s.id] = { ...merged, utcOffsetSeconds: carrier[i]?.utc_offset_seconds ?? null };
   });
-  return { region: region.key, days, spots };
+  return { group: g.key, degraded, spots };
 }
+
+const groupTtl = payload => payload.degraded ? DEGRADED_TTL_MS : CACHE_TTL_MS;
+
+/** Gruppe aus dem Cache, sonst neu; scheitert der Neubau, der letzte gute
+ *  Stand. Ohne den reißt EIN gestörter Call ganz region=all mit — und damit
+ *  Vergleich, Windalarm und Sessions gleichzeitig. */
+async function loadGroup(g) {
+  const key = `grp|${g.key}`;
+  try {
+    const p = JSON.parse((await withCache(key, () => buildGroup(g), groupTtl)).body);
+    if (!p.degraded) lastGood.set(key, p);
+    return p;
+  } catch (e) {
+    const stale = lastGood.get(key);
+    if (!stale) throw e;
+    console.warn(`[forecast] ${g.key}: Neubau gescheitert, letzter Stand:`, e.message);
+    return { ...stale, degraded: true };
+  }
+}
+
+function sliceDays(spot, days) {
+  if (!spot) return null;
+  const n = days * 24;
+  const hourly = {};
+  for (const [k, v] of Object.entries(spot.hourly)) hourly[k] = Array.isArray(v) ? v.slice(0, n) : v;
+  return { ...spot, hourly };
+}
+
+function remainingTtl(keys) {
+  const exps = keys.map(k => cache.get(k)?.exp).filter(Boolean);
+  return exps.length ? Math.max(1000, Math.min(...exps) - Date.now()) : CACHE_TTL_MS;
+}
+
+/** Regionsseite und Vergleich lesen dieselben Gruppeneinträge (`grp|…`) —
+ *  ein Spot hat damit überall dieselbe Zahl und kostet nur einmal Upstream. */
+async function buildForecast(region, days) {
+  const settled = await Promise.allSettled(region.groups.map(loadGroup));
+  if (settled.every(r => r.status === 'rejected')) throw settled[0].reason;
+
+  const spots = {}, sources = {};
+  let degraded = false;
+  settled.forEach((r, gi) => {
+    const g = region.groups[gi];
+    if (r.status === 'rejected') {
+      // Spot bleibt mit null drin: der Client zeigt ihn als "keine Daten",
+      // statt den ganzen Batch als unvollständig zu verwerfen.
+      degraded = true;
+      for (const s of g.spots) spots[s.id] = null;
+      return;
+    }
+    const p = r.value;
+    degraded ||= p.degraded;
+    for (const [id, s] of Object.entries(p.spots)) spots[id] = sliceDays(s, days);
+    sources[g.key] = [...new Set(Object.values(p.spots).filter(Boolean).map(s => s.source.label))].join(' / ');
+  });
+  const sourceLabel = region.groups.length === 1 ? sources[region.groups[0].key] ?? null : null;
+  return { region: region.key, days, degraded, sourceLabel, sources, spots };
+}
+
+const forecastTtl = region => payload =>
+  payload.degraded ? DEGRADED_TTL_MS : remainingTtl(region.groups.map(g => `grp|${g.key}`));
 
 /** Wassertemperatur wird serverseitig auf das Tagesmittel 9–18 Uhr verdichtet:
  *  der Client nutzt nur diese Zahl, die Stundenreihe wären 35 KB statt 1 KB. */
@@ -229,7 +357,7 @@ forecastRouter.get('/batch', async (req, res) => {
   }
 
   try {
-    send(res, await withCache(`fc|${region.key}|${days}`, () => buildForecast(region, days)));
+    send(res, await withCache(`fc|${region.key}|${days}`, () => buildForecast(region, days), forecastTtl(region)));
   } catch (e) { fail(res, e); }
 });
 
@@ -270,7 +398,7 @@ forecastRouter.get('/cache', (_req, res) => {
 export async function getRegionForecast(regionKey, days) {
   const region = resolveRegion(regionKey);
   if (!region) throw new Error(`unbekannte Region: ${regionKey}`);
-  const { body } = await withCache(`fc|${region.key}|${days}`, () => buildForecast(region, days));
+  const { body } = await withCache(`fc|${region.key}|${days}`, () => buildForecast(region, days), forecastTtl(region));
   return JSON.parse(body);
 }
 
@@ -296,5 +424,5 @@ export function spotsById() {
 }
 
 export const _internals = {
-  resolveRegion, buildForecast, buildMarine, buildHistory, trimToDaylight, chunk, withCache, cache,
+  resolveRegion, buildForecast, buildGroup, lastGood, mergeSpot, inAromeDomain, buildMarine, buildHistory, trimToDaylight, chunk, withCache, cache,
 };

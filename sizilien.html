@@ -13,9 +13,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <link rel="stylesheet" href="/css/wf-region.css?v=3.49.4" />
+  <link rel="stylesheet" href="/css/wf-region.css?v=3.51.0" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="/js/wf-scoring.js?v=3.49.4"></script>
+  <script src="/js/wf-scoring.js?v=3.51.0"></script>
 </head>
 <body>
 
@@ -83,7 +83,7 @@
     Messpunkte liegen ca. 200 m offshore in der für Wingfoiling relevanten Windzone.
     Score 0–100 basiert auf dem Rider-Standardprofil (75 kg · 6 m² Wing · Intermediate).
     Score ≥70 = 🟢 optimal · 40–69 = 🟡 bedingt · &lt;40 = 🔴 ungünstig.
-    Winddaten: Open-Meteo GFS + ECMWF. Böenindex zeigt das Max-/Mittel-Verhältnis.
+    Winddaten: Open-Meteo · <span id="wf-source-info">Ensemble-Median</span> (je Region gegen Messstationen ausgewählt). Böenindex zeigt das Max-/Mittel-Verhältnis.
     <br><br>
     <b style="color:#d8e4f0">📍 Spots</b><br>
     <b>🌊 Puzziteddu / Granitola</b> (Campobello di Mazara) — Einer der bekanntesten und besten Wingfoil-Spots der Insel. Schöner Sandeinstieg, das Wasser wird rasch tief genug. Bei moderatem Maestrale (NW) kleines Kabbelwasser; bei starkem NW oder Scirocco (SO) baut sich eine ordentliche Welle auf — ideal für Wave-Foiler.<br>
@@ -103,7 +103,7 @@
 
 <footer class="ftr">
   <span>WindFoil Weather Intelligence</span>
-  <span>Open-Meteo · ERA5 ECMWF · GFS</span>
+  <span>Open-Meteo · <span id="wf-source">Ensemble-Median</span></span>
   <a href="/sardinia.html">Sardinien</a>
   <a href="/spanien.html">Spanien</a>
   <a href="/skandinavien.html">Skandinavien</a>
@@ -119,8 +119,8 @@
   <a href="https://paypal.me/boehmemaik" target="_blank" rel="noopener">♥ Spenden</a>
 </footer>
 
-<script src="/js/wind-particles.js?v=3.49.4"></script>
-<script src="/js/wf-region.js?v=3.49.4"></script>
+<script src="/js/wind-particles.js?v=3.51.0"></script>
+<script src="/js/wf-region.js?v=3.51.0"></script>
 <script>WFRegion.init('sizilien');</script>
 </body>
 </html>

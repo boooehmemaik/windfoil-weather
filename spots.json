@@ -11,7 +11,7 @@
         9.07
       ],
       "zoom": 8,
-      "model": "meteofrance_arome_france_hd",
+      "forecast": { "primary": "meteofrance_arome_france_hd" },
       "sst": false,
       "spots": [
         {
@@ -156,7 +156,6 @@
         14
       ],
       "zoom": 8,
-      "model": null,
       "sst": false,
       "spots": [
         {
@@ -263,7 +262,6 @@
         -1.5
       ],
       "zoom": 6,
-      "model": null,
       "sst": false,
       "spots": [
         {
@@ -346,7 +344,7 @@
         15
       ],
       "zoom": 5,
-      "model": null,
+      "forecast": { "primary": "metno_nordic" },
       "sst": true,
       "spots": [
         {
@@ -507,7 +505,6 @@
         20.63
       ],
       "zoom": 10,
-      "model": null,
       "sst": true,
       "vergleichRegions": [
         "Lefkada"
@@ -584,7 +581,6 @@
         22.0
       ],
       "zoom": 7,
-      "model": null,
       "sst": true,
       "vergleichRegions": [
         "Peloponnes"
@@ -661,7 +657,6 @@
         13.2
       ],
       "zoom": 6,
-      "model": null,
       "sst": true,
       "vergleichRegions": [
         "Italien"

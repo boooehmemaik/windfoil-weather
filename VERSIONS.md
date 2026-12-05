@@ -1,3 +1,11 @@
+## v3.51.0 (2026-12-05)
+**FEAT(forecast): Messquelle je Region für Vergleich + Regionsseiten**
+- Backtest gegen 25 Stationen (10–18 h): AROME-HD als Primärquelle auf Sardinien (−0,43 kn MAE), MET Nordic auf Skandinavien (−0,66 kn), sonst Ensemble-Median statt best_match (best_match war in Spanien am schlechtesten)
+- Regionsseite und Vergleich teilen sich einen Cache-Eintrag je Region → gleicher Spot, gleiche Zahl
+- Cache-TTL 15 → 60 min (degradierte Fallbacks 5 min); Stale-Fallback je Gruppe, ein fehlgeschlagener Block liefert nicht mehr 502 bei region=all
+- Quellen-Fußzeile kommt vom Server (`sourceLabel`, `#wf-source`)
+- Wind-Alarme und Sessions nutzen jetzt ebenfalls diese Quelle statt best_match
+
 # WindFoil — Version History
 
 ## v3.46.1 (2026-11-19)

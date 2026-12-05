@@ -37,6 +37,25 @@ function archiveHourly(days) {
   return h;
 }
 
+// Ensemble-Stub: jedes Modell ein eigener konstanter Wert, damit Median und
+// Primärmodell im Ergebnis unterscheidbar sind. Median der fünf Kernmodelle = 7.
+const MEMBER_WIND = {
+  ecmwf_ifs025: 4, ecmwf_aifs025_single: 5, icon_eu: 7, icon_global: 8, gfs_seamless: 9,
+  meteofrance_arome_france_hd: 10, metno_nordic: 12,
+};
+// Hochauflösende Modelle enden früher — wie in echt (AROME ~68 h, MET Nordic 72 h).
+const MEMBER_HOURS = { meteofrance_arome_france_hd: 68, metno_nordic: 72 };
+let ensembleFails = false;
+
+function ensembleHourly(n, models) {
+  const h = { time: hourly(n).time };
+  for (const m of models) {
+    const until = MEMBER_HOURS[m] ?? n;
+    h[`windspeed_10m_${m}`] = Array.from({ length: n }, (_, i) => i < until ? MEMBER_WIND[m] : null);
+  }
+  return h;
+}
+
 // Stundenweise ansteigende Wassertemperatur: ein konstanter Wert könnte nicht
 // zeigen, über welches Tagesfenster die Route mittelt.
 const SST_SERIES = Array.from({ length: 24 }, (_, i) => i + 0.44);
@@ -55,13 +74,15 @@ globalThis.fetch = async url => {
   // nächste geparst ist — die In-flight-Deduplizierung käme nie zum Tragen.
   await new Promise(r => setTimeout(r, 15));
   if (upstreamFails) return { ok: false, status: 503, json: async () => ({}) };
+  const models = u.searchParams.get('models');
+  if (models && ensembleFails) return { ok: false, status: 429, json: async () => ({}) };
 
   const days = Number(u.searchParams.get('forecast_days') || 3);
   const vars = u.searchParams.get('hourly');
   const body = Array.from({ length: n }, (_, i) => {
     if (u.host.startsWith('archive')) return { hourly: archiveHourly(14) };
     if (u.host.startsWith('marine')) return { hourly: { sea_surface_temperature: [...SST_SERIES] } };
-    if (vars === 'weathercode') return { hourly: { time: [], weathercode: Array(days * 24).fill(3) } };
+    if (models) return { utc_offset_seconds: 3600 + i * 60, hourly: ensembleHourly(days * 24, models.split(',')) };
     const extra = vars.includes('weathercode') ? { weathercode: Array(days * 24).fill(61) } : {};
     // Je Spot ein anderer Offset — ein konstanter Wert würde eine vertauschte
     // Zuordnung von Koordinate zu Antwort nicht zeigen.
@@ -89,7 +110,7 @@ const get = async path => {
   return { status: r.status, cache: r.headers.get('x-cache'), body: await r.json().catch(() => null) };
 };
 
-function reset() { upstream = []; upstreamFails = false; internals.cache.clear(); }
+function reset() { upstream = []; upstreamFails = false; ensembleFails = false; internals.cache.clear(); internals.lastGood.clear(); }
 
 // ── Eingaben ────────────────────────────────────────────────────────────────
 
@@ -138,17 +159,125 @@ test('/batch?region=all: deckt alle 48 Spots aus vergleich.html ab', async () =>
   assert.strictEqual(Object.values(r.body.spots)[0].hourly.windspeed_10m.length, 120, '5 Tage');
 });
 
-test('Modell-Regionen holen weathercode getrennt, andere im selben Call', async () => {
+test('je Gruppe zwei Calls: Träger mit weathercode, Ensemble nur Wind je Modell', async () => {
   reset();
-  await get('/batch?region=sardinia&days=3');   // model: AROME
-  assert.strictEqual(upstream.length, 2, 'AROME braucht einen zweiten Call für weathercode');
-  assert.strictEqual(upstream.filter(c => c.models).length, 1);
-  assert.ok(upstream.some(c => c.hourly === 'weathercode' && !c.models));
+  await get('/batch?region=sardinia&days=3');
+  assert.strictEqual(upstream.length, 2);
+  const carrier = upstream.find(c => !c.models);
+  const ens = upstream.find(c => c.models);
+  assert.match(carrier.hourly, /weathercode/);
+  assert.strictEqual(ens.hourly, 'windspeed_10m');
+  for (const m of ['meteofrance_arome_france_hd', 'ecmwf_ifs025', 'ecmwf_aifs025_single', 'icon_eu', 'icon_global', 'gfs_seamless']) {
+    assert.ok(ens.models.split(',').includes(m), `${m} fehlt im Ensemble-Call`);
+  }
+  assert.ok(!ens.models.includes('best_match'), 'best_match würde ein Modell doppelt zählen');
+});
 
+test('Sardinien: AROME trägt seine Stunden, danach der Median ohne AROME', async () => {
   reset();
-  await get('/batch?region=sizilien&days=3');   // model: null
-  assert.strictEqual(upstream.length, 1, 'ohne Modell gehört weathercode in denselben Call');
-  assert.match(upstream[0].hourly, /weathercode/);
+  const r = await get('/batch?region=sardinia&days=5');
+  const s = Object.values(r.body.spots)[0];
+  assert.strictEqual(s.hourly.windspeed_10m[0], 10, 'Stunde 0 = AROME');
+  assert.strictEqual(s.hourly.windspeed_10m[67], 10);
+  assert.strictEqual(s.hourly.windspeed_10m[68], 7, 'nach AROME-Ende Median der Kernmodelle');
+  assert.strictEqual(s.source.primary, 'meteofrance_arome_france_hd');
+  assert.strictEqual(s.source.primaryHours, 68);
+  assert.match(r.body.sourceLabel, /AROME-HD.*Ensemble-Median/);
+});
+
+test('Skandinavien: MET Nordic als Primärmodell, nicht im Median', async () => {
+  reset();
+  const r = await get('/batch?region=skandinavien&days=5');
+  const s = Object.values(r.body.spots)[0];
+  assert.strictEqual(s.hourly.windspeed_10m[0], 12);
+  assert.strictEqual(s.hourly.windspeed_10m[72], 7, 'Median ohne MET Nordic');
+  assert.ok(!s.source.members.includes('metno_nordic'));
+  assert.match(r.body.sourceLabel, /MET Nordic/);
+});
+
+test('Regionen ohne Primärmodell: Median, Böen im selben Verhältnis', async () => {
+  reset();
+  const r = await get('/batch?region=spanien&days=3');
+  const s = Object.values(r.body.spots)[0];
+  assert.ok(s.hourly.windspeed_10m.every(v => v === 7), 'Median der fünf Kernmodelle');
+  // Träger 6 m/s / Böe 9 → Wind 7 zieht die Böe auf 9·7/6 = 10.5 mit.
+  assert.strictEqual(s.hourly.windgusts_10m[0], 10.5);
+  assert.strictEqual(s.hourly.winddirection_10m[0], 180, 'Richtung bleibt vom Träger');
+  assert.strictEqual(s.source.primary, null);
+  assert.strictEqual(r.body.sourceLabel, 'Ensemble-Median aus 5 Modellen');
+});
+
+test('Vergleich und Regionsseite zeigen für denselben Spot dieselbe Zahl', async () => {
+  reset();
+  for (const key of Object.keys(SPOTS.regions)) {
+    const region = (await get(`/batch?region=${key}&days=3`)).body.spots;
+    const all = (await get('/batch?region=all&days=3')).body.spots;
+    for (const id of Object.keys(region)) {
+      assert.deepStrictEqual(all[id].hourly.windspeed_10m, region[id].hourly.windspeed_10m, `${key}/${id}`);
+    }
+  }
+});
+
+test('region=all baut keine Gruppe doppelt, wenn Regionsseiten sie schon geholt haben', async () => {
+  reset();
+  await get('/batch?region=sardinia&days=3');
+  const n = upstream.length;
+  await get('/batch?region=all&days=5');
+  const groups = Object.keys(SPOTS.regions).length + (SPOTS.unpagedSpots.length ? 1 : 0);
+  assert.strictEqual(upstream.length - n, (groups - 1) * 2, 'Sardinien kam aus dem Gruppen-Cache');
+});
+
+test('Ensemble-Ausfall → Träger (best_match), sichtbar gekennzeichnet', async () => {
+  reset();
+  ensembleFails = true;
+  const r = await get('/batch?region=spanien&days=3');
+  assert.strictEqual(r.status, 200);
+  const s = Object.values(r.body.spots)[0];
+  assert.ok(s.hourly.windspeed_10m.every(v => v === 6));
+  assert.match(r.body.sourceLabel, /best_match/);
+});
+
+test('Notlösung wird nur kurz gecacht, damit sie sich selbst heilt', async () => {
+  reset();
+  ensembleFails = true;
+  await get('/batch?region=spanien&days=3');
+  const byKey = Object.fromEntries((await get('/cache')).body.entries.map(e => [e.key, e.ttlSec]));
+  assert.strictEqual(byKey['grp|spanien'], 300);
+  assert.strictEqual(byKey['fc|spanien|3'], 300);
+});
+
+test('eine ausgefallene Gruppe reißt region=all nicht mit', async () => {
+  reset();
+  await get('/batch?region=all&days=5');           // füllt lastGood
+  internals.cache.clear();
+  const real = globalThis.fetch;
+  const skLat = String(SPOTS.regions.skandinavien.spots[0].lat);
+  globalThis.fetch = async url => String(url).includes(skLat) && !String(url).includes('models=')
+    ? { ok: false, status: 500, json: async () => ({}) } : real(url);
+  const r = await get('/batch?region=all&days=5');
+  globalThis.fetch = real;
+  assert.strictEqual(r.status, 200);
+  const sk = SPOTS.regions.skandinavien.spots[0].id;
+  assert.ok(r.body.spots[sk], 'Skandinavien aus dem letzten guten Stand');
+  assert.strictEqual(r.body.degraded, true);
+
+  // Ohne Altbestand: Gruppe als null, der Rest bleibt da.
+  reset();
+  globalThis.fetch = async url => String(url).includes(skLat) && !String(url).includes('models=')
+    ? { ok: false, status: 500, json: async () => ({}) } : real(url);
+  const r2 = await get('/batch?region=all&days=5');
+  globalThis.fetch = real;
+  assert.strictEqual(r2.status, 200);
+  assert.strictEqual(r2.body.spots[sk], null);
+  assert.ok(r2.body.spots[SPOTS.regions.sardinia.spots[0].id]);
+});
+
+test('AROME-Box entspricht pickForecastModel() in src/app.jsx', () => {
+  const app = readFileSync(new URL('./src/app.jsx', import.meta.url), 'utf8');
+  assert.ok(app.includes('lat >= 36 && lat <= 47.2 && lon >= 6.5 && lon <= 16'),
+    'Box in app.jsx geändert — inAromeDomain() in forecast.routes.mjs nachziehen');
+  assert.strictEqual(internals.inAromeDomain(41.1, 9.3), true);
+  assert.strictEqual(internals.inAromeDomain(37.9, 20.7), false);
 });
 
 test('/marine verdichtet auf das Tagesmittel und respektiert noMarine', async () => {
@@ -189,7 +318,8 @@ test('/history cacht länger als der Forecast — ERA5 ändert sich täglich', a
   const entries = (await get('/cache')).body.entries;
   const byKey = Object.fromEntries(entries.map(e => [e.key, e.ttlSec]));
   assert.strictEqual(byKey['hist|spanien'], 6 * 3600);
-  assert.strictEqual(byKey['fc|spanien|3'], 900);
+  assert.strictEqual(byKey['fc|spanien|3'], 3600);
+  assert.strictEqual(byKey['grp|spanien'], 3600);
 
   const n = upstream.length;
   await get('/history?region=spanien');
@@ -214,15 +344,15 @@ test('days und Region sind Teil des Cache-Schlüssels', async () => {
   await get('/batch?region=spanien&days=3');
   await get('/batch?region=spanien&days=5');
   await get('/batch?region=sizilien&days=3');
-  assert.strictEqual(new Set(upstream.map(c => c.n + '|' + c.hourly)).size >= 1, true);
-  assert.strictEqual(upstream.length, 3, 'jede Kombination braucht genau einen Call');
+  // days=5 schneidet nur denselben Gruppeneintrag anders zu — kein Upstream.
+  assert.strictEqual(upstream.length, 4, 'je Region genau zwei Calls, days teilt sich die Gruppe');
 });
 
 test('parallele Anfragen teilen einen Upstream-Call', async () => {
   reset();
   // Ohne Deduplizierung löst ein Cache-Miss bei N Besuchern N Upstream-Calls aus.
   const rs = await Promise.all(Array.from({ length: 8 }, () => get('/batch?region=sizilien&days=3')));
-  assert.strictEqual(upstream.length, 1, `${upstream.length} Calls statt 1`);
+  assert.strictEqual(upstream.length, 2, `${upstream.length} Calls statt 2 (Träger + Ensemble)`);
   for (const r of rs) assert.strictEqual(r.status, 200);
 });
 
@@ -231,17 +361,16 @@ test('Cache-Control zählt die Restlaufzeit herunter', async () => {
   await get('/batch?region=spanien&days=3');
   const r = await realFetch(base + '/batch?region=spanien&days=3');
   assert.match(r.headers.get('cache-control'), /^public, max-age=\d+$/);
-  assert.ok(Number(r.headers.get('cache-control').match(/\d+/)[0]) <= 900);
+  assert.ok(Number(r.headers.get('cache-control').match(/\d+/)[0]) <= 3600);
 });
 
 test('/cache zeigt die Einträge für den Health-Check', async () => {
   reset();
   await get('/batch?region=spanien&days=3');
   const r = await get('/cache');
-  assert.strictEqual(r.body.ttlSec, 900);
-  assert.strictEqual(r.body.entries.length, 1);
-  assert.ok(r.body.entries[0].bytes > 0);
-  assert.match(r.body.entries[0].key, /^fc\|spanien\|3$/);
+  assert.strictEqual(r.body.ttlSec, 3600);
+  assert.deepStrictEqual(r.body.entries.map(e => e.key).sort(), ['fc|spanien|3', 'grp|spanien']);
+  assert.ok(r.body.entries.every(e => e.bytes > 0));
 });
 
 // ── Fehlerfälle ─────────────────────────────────────────────────────────────
@@ -259,18 +388,6 @@ test('Upstream-Ausfall → 502, damit der Client direkt weitermacht', async () =
   const ok = await get('/batch?region=spanien&days=3');
   assert.strictEqual(ok.status, 200);
   assert.match(ok.cache, /^MISS/);
-});
-
-test('fehlendes weathercode lässt den Forecast nicht scheitern', async () => {
-  reset();
-  const real = globalThis.fetch;
-  globalThis.fetch = async url => String(url).includes('hourly=weathercode')
-    ? { ok: false, status: 500, json: async () => ({}) }
-    : real(url);
-  const r = await get('/batch?region=sardinia&days=3');
-  globalThis.fetch = real;
-  assert.strictEqual(r.status, 200);
-  assert.ok(Object.values(r.body.spots)[0].hourly.windspeed_10m.length > 0);
 });
 
 test('getRegionHistory teilt den Cache-Eintrag mit /history', async () => {
