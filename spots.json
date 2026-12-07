@@ -11,7 +11,9 @@
         9.07
       ],
       "zoom": 8,
-      "forecast": { "primary": "meteofrance_arome_france_hd" },
+      "forecast": {
+        "primary": "meteofrance_arome_france_hd"
+      },
       "sst": false,
       "spots": [
         {
@@ -92,6 +94,20 @@
           "offshoreDir": 315,
           "camper": true,
           "camperNote": "Camping Capo Ferrato nahe Villasimius",
+          "vergleichRegion": "Sardinien"
+        },
+        {
+          "id": "s_costa_rei",
+          "name": "Costa Rei",
+          "emoji": "🌴",
+          "desc": "Scirocco/Levante · Südostküste",
+          "lat": 39.255,
+          "lon": 9.58,
+          "shoreNote": "Langer Sandstrand, Ostexposition; Westwind ablandig",
+          "color": "#22d3ee",
+          "offshoreDir": 270,
+          "camper": true,
+          "camperNote": "Mehrere Campingplätze direkt an der Costa Rei",
           "vergleichRegion": "Sardinien"
         },
         {
@@ -344,7 +360,9 @@
         15
       ],
       "zoom": 5,
-      "forecast": { "primary": "metno_nordic" },
+      "forecast": {
+        "primary": "metno_nordic"
+      },
       "sst": true,
       "spots": [
         {

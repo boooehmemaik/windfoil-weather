@@ -1,3 +1,9 @@
+## v3.52.0 (2026-12-07)
+**FEAT(sardinia): Spot Costa Rei — Sardinien-Seiten, Vergleich, Watcher, Reiseplanung**
+- Neuer Spot `s_costa_rei` (Südostküste bei Muravera, Ostexposition, Scirocco/Levante auflandig bis sideshore) in `spots.json` unter Sardinien
+- Sardinien-Seite: Überschrift „Gesamt-Ranking … 11 Spots“ plus Spotbeschreibung; Vergleich und Watcher (`ALL_SPOTS`) um den Spot erweitert
+- Reiseplanung liest `spots.json` und zeigt den Spot ohne eigene Änderung
+
 ## v3.51.1 (2026-12-05)
 **FIX(forecast): Gruppen-TTL 3 h mit Streuung — Open-Meteo-Kontingent eingehalten**
 - Nach dem v3.51.0-Deploy bekamen Gruppen beim Kaltstart HTTP 429 (Minutenlimit): der Ensemble-Call wird mit Spots × Modellen gewichtet (~480 je Neuaufbau), 22/60 Spots waren kurz null
