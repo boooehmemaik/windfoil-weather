@@ -15,7 +15,7 @@ const TRANSLATIONS = {
     loading_connect: "Verbinde mit Open-Meteo…",
     loading_demo_hint: "Bei Verbindungsproblemen werden Demo-Daten geladen",
     // Header
-    version_label: "Weather Intelligence · v3.52.0",
+    version_label: "Weather Intelligence · v3.52.1",
     sport_foil: "Wingfoiling",
     sport_kite: "Kitesurfing",
     // Loc bar
@@ -209,6 +209,15 @@ const TRANSLATIONS = {
     auth_pw_reset_ok: "E-Mail wurde gesendet. Bitte prüfe deinen Posteingang.",
     auth_pw_reset_err: "Fehler beim Senden. Bitte prüfe die E-Mail-Adresse.",
     auth_pw_reset_cancel: "Abbrechen",
+    auth_pw_new_title: "Neues Passwort festlegen",
+    auth_pw_new_label: "Neues Passwort (min. 10 Zeichen)",
+    auth_pw_new_repeat: "Neues Passwort wiederholen",
+    auth_pw_new_btn: "Passwort speichern",
+    auth_pw_new_short: "Das Passwort braucht mindestens 10 Zeichen.",
+    auth_pw_new_mismatch: "Die Passwörter stimmen nicht überein.",
+    auth_pw_new_fail: "Das Passwort konnte nicht geändert werden. Bitte versuche es erneut.",
+    auth_pw_new_ok: "Dein Passwort wurde geändert. Du kannst dich jetzt anmelden.",
+    auth_pw_link_expired: "Der Link ist abgelaufen oder wurde schon benutzt. Fordere einen neuen an.",
     // Feedback modal
     fb_modal_label: "Session-Feedback",
     fb_planed_q: "Bist du aufs Foil gekommen?",
@@ -330,7 +339,7 @@ const TRANSLATIONS = {
     loading_connect: "Connecting to Open-Meteo…",
     loading_demo_hint: "Demo data will be used if connection fails",
     // Header
-    version_label: "Weather Intelligence · v3.52.0",
+    version_label: "Weather Intelligence · v3.52.1",
     sport_foil: "Wingfoiling",
     sport_kite: "Kitesurfing",
     // Loc bar
@@ -524,6 +533,15 @@ const TRANSLATIONS = {
     auth_pw_reset_ok: "E-mail sent. Please check your inbox.",
     auth_pw_reset_err: "Error sending. Please check the e-mail address.",
     auth_pw_reset_cancel: "Cancel",
+    auth_pw_new_title: "Set a new password",
+    auth_pw_new_label: "New password (min. 10 characters)",
+    auth_pw_new_repeat: "Repeat new password",
+    auth_pw_new_btn: "Save password",
+    auth_pw_new_short: "The password needs at least 10 characters.",
+    auth_pw_new_mismatch: "The passwords do not match.",
+    auth_pw_new_fail: "The password could not be changed. Please try again.",
+    auth_pw_new_ok: "Your password has been changed. You can sign in now.",
+    auth_pw_link_expired: "This link has expired or was already used. Request a new one.",
     // Feedback modal
     fb_modal_label: "Session feedback",
     fb_planed_q: "Did you get on the foil?",
@@ -648,7 +666,7 @@ function t(key, vars={}) {
 const COMPASS16 = ["N","NNO","NO","ONO","O","OSO","SO","SSO","S","SSW","SW","WSW","W","WNW","NW","NNW"];
 const compass = (deg) => deg==null ? "" : COMPASS16[Math.round(((deg%360)+360)%360/22.5)%16];
 
-// WindFoil Weather Intelligence v3.52.0
+// WindFoil Weather Intelligence v3.52.1
 // Changelog v3.48.4: PWA Safe-Area-Inset Header-Fix fuer iPhone-Notch
 // Changelog v3.48.1: Adresse im Impressum eingetragen
 // Changelog v3.47.0: Impressum + Datenschutz, toten profile-Router entfernt (src/profile.routes.mjs + recalibratePlaningThreshold)
@@ -1945,10 +1963,17 @@ function AuthGate({children}){
   const [pw,setPw]=useState('');
   const [busy,setBusy]=useState(false);
   const [err,setErr]=useState('');
-  const [resetOpen,setResetOpen]=useState(false);
+  const [linkExpired]=useState(()=>new URLSearchParams(window.location.search).get('error')==='INVALID_TOKEN');
+  const [resetOpen,setResetOpen]=useState(linkExpired);
   const [resetEmail,setResetEmail]=useState('');
   const [resetBusy,setResetBusy]=useState(false);
-  const [resetMsg,setResetMsg]=useState(''); // '' | 'ok' | 'err'
+  const [resetMsg,setResetMsg]=useState(linkExpired?'expired':''); // '' | 'ok' | 'err' | 'expired'
+  const [resetToken,setResetToken]=useState(()=>new URLSearchParams(window.location.search).get('token')||'');
+  const [newPw,setNewPw]=useState('');
+  const [newPw2,setNewPw2]=useState('');
+  const [newPwErr,setNewPwErr]=useState('');
+  const [newPwBusy,setNewPwBusy]=useState(false);
+  const [pwChanged,setPwChanged]=useState(false);
   // Own theme state so the login screen and the authenticated header bar
   // both re-render when the palette switches.
   const [agTheme,setAgTheme]=useState(()=>loadStored('wf_theme','dark'));
@@ -1980,8 +2005,18 @@ function AuthGate({children}){
       .then(r=>r.json()).then(d=>setSess(d&&d.user?d:false)).catch(()=>setSess(false));
   },[]);
 
+  useEffect(()=>{
+    const url=new URL(window.location.href);
+    const hasToken=url.searchParams.has('token');
+    const hasError=url.searchParams.get('error')==='INVALID_TOKEN';
+    if(!hasToken&&!hasError)return;
+    if(hasToken)url.searchParams.delete('token');
+    if(hasError)url.searchParams.delete('error');
+    window.history.replaceState(window.history.state,'',url.pathname+url.search+url.hash);
+  },[]);
+
   async function submit(){
-    setErr('');setBusy(true);
+    setErr('');setPwChanged(false);setBusy(true);
     try{
       const url=mode==='signup'?'/api/auth/sign-up/email':'/api/auth/sign-in/email';
       const body=mode==='signup'?{name,email,password:pw}:{email,password:pw};
@@ -2004,10 +2039,32 @@ function AuthGate({children}){
     try{
       const r=await fetch('/api/auth/request-password-reset',{method:'POST',
         credentials:'include',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({email:resetEmail})});
+        body:JSON.stringify({email:resetEmail,redirectTo:'/'})});
       setResetMsg(r.ok?'ok':'err');
     }catch{setResetMsg('err');}
     finally{setResetBusy(false);}
+  }
+
+  function closeNewPw(){
+    setResetToken('');setNewPw('');setNewPw2('');setNewPwErr('');
+  }
+
+  async function submitNewPw(e){
+    e.preventDefault();
+    if(newPw.length<10){setNewPwErr(t('auth_pw_new_short'));return;}
+    if(newPw!==newPw2){setNewPwErr(t('auth_pw_new_mismatch'));return;}
+    setNewPwErr('');setNewPwBusy(true);
+    try{
+      const r=await fetch('/api/auth/reset-password',{method:'POST',
+        credentials:'include',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({newPassword:newPw,token:resetToken})});
+      const d=r.ok?null:await r.json().catch(()=>null);
+      if(!r.ok&&d?.code!=='INVALID_TOKEN'){setNewPwErr(t('auth_pw_new_fail'));return;}
+      if(sess)await doSignOut().catch(()=>setSess(false));
+      closeNewPw();setMode('signin');setErr('');
+      setPwChanged(r.ok);setResetOpen(!r.ok);setResetMsg(r.ok?'':'expired');
+    }catch{setNewPwErr(t('auth_server_err'));}
+    finally{setNewPwBusy(false);}
   }
 
   const INP={width:'100%',boxSizing:'border-box',background:CA.p2,color:CA.foam,
@@ -2017,6 +2074,40 @@ function AuthGate({children}){
   const cardShadow=agTheme==='light'
     ?'0 8px 32px -8px rgba(0,0,0,.18)'
     :'0 30px 70px -30px rgba(0,0,0,.75)';
+
+  if(resetToken)return(
+    <div style={{minHeight:'100dvh',display:'grid',placeItems:'center',boxSizing:'border-box',
+        background:C.bg,padding:'max(20px, env(safe-area-inset-top)) 20px max(20px, env(safe-area-inset-bottom))'}}>
+      <form onSubmit={submitNewPw} noValidate style={{width:'100%',maxWidth:380,background:CA.deep,
+          border:`1px solid ${CA.line}`,borderRadius:18,padding:26,
+          boxShadow:cardShadow}}>
+        <div style={{fontSize:13,letterSpacing:'.05em',color:CA.lift,fontWeight:600,marginBottom:6}}>WindFoil</div>
+        <h1 style={{fontSize:21,fontWeight:600,color:CA.foam,margin:'0 0 20px'}}>{t('auth_pw_new_title')}</h1>
+        {newPwErr&&<p role="alert" style={{color:CA.coral,fontSize:13,margin:'0 0 12px'}}>{newPwErr}</p>}
+        {[
+          ['wf-new-pw','auth_pw_new_label',newPw,setNewPw],
+          ['wf-new-pw2','auth_pw_new_repeat',newPw2,setNewPw2],
+        ].map(([id,label,value,setValue])=>(
+          <div key={id} style={{marginBottom:12}}>
+            <label htmlFor={id} style={{display:'block',fontSize:12,color:CA.haze,marginBottom:6}}>{t(label)}</label>
+            <input id={id} style={INP} type="password" autoComplete="new-password"
+              value={value} onChange={e=>setValue(e.target.value)}/>
+          </div>
+        ))}
+        <button type="submit" disabled={newPwBusy||sess===null}
+          style={{width:'100%',padding:13,border:'none',borderRadius:11,cursor:'pointer',marginTop:8,
+            background:CA.lift,color:'#fff',fontWeight:700,fontSize:14,
+            opacity:(newPwBusy||sess===null)?0.5:1}}>
+          {newPwBusy?t('auth_btn_loading'):t('auth_pw_new_btn')}
+        </button>
+        <button type="button" onClick={closeNewPw} disabled={newPwBusy}
+          style={{width:'100%',padding:'10px 0',marginTop:8,border:`1px solid ${CA.line}`,borderRadius:11,
+            cursor:'pointer',background:'transparent',color:CA.haze,fontSize:13}}>
+          {t('auth_pw_reset_cancel')}
+        </button>
+      </form>
+    </div>
+  );
 
   if(sess===null)return(
     <div style={{minHeight:'100vh',display:'grid',placeItems:'center',background:CA.deep}}>
@@ -2048,7 +2139,7 @@ function AuthGate({children}){
           {mode==='signup'?t('auth_sub_signup'):t('auth_sub_signin')}</p>
         <div style={{display:'flex',gap:6,background:CA.p2,padding:4,borderRadius:11,marginBottom:18}}>
           {['signin','signup'].map(m=>(
-            <button key={m} onClick={()=>{setMode(m);setErr('');setResetOpen(false);setResetMsg('');}}
+            <button key={m} onClick={()=>{setMode(m);setErr('');setResetOpen(false);setResetMsg('');setPwChanged(false);}}
               style={{flex:1,padding:9,border:'none',borderRadius:8,cursor:'pointer',
                 background:mode===m?CA.panel:'transparent',
                 color:mode===m?CA.foam:CA.haze,fontWeight:600,fontSize:13}}>
@@ -2056,6 +2147,13 @@ function AuthGate({children}){
             </button>
           ))}
         </div>
+        {pwChanged&&(
+          <p role="status" style={{fontSize:13,color:CA.foam,margin:'0 0 12px',
+              background:`${C.go}22`,border:`1px solid ${C.go}44`,
+              borderRadius:8,padding:'8px 10px'}}>
+            {t('auth_pw_new_ok')}
+          </p>
+        )}
         {err&&<p style={{color:CA.coral,fontSize:13,margin:'0 0 12px'}}>{err}</p>}
         {mode==='signup'&&(
           <div style={{marginBottom:12}}>
@@ -2101,6 +2199,9 @@ function AuthGate({children}){
                   borderRadius:8,padding:'8px 10px'}}>
                 {t('auth_pw_reset_ok')}
               </p>
+            )}
+            {resetMsg==='expired'&&(
+              <p role="alert" style={{fontSize:13,color:CA.coral,margin:'0 0 10px'}}>{t('auth_pw_link_expired')}</p>
             )}
             {resetMsg==='err'&&(
               <p style={{fontSize:13,color:CA.coral,margin:'0 0 10px'}}>{t('auth_pw_reset_err')}</p>
@@ -4160,7 +4261,7 @@ function App() {
       )}
 
       <div style={{background:C.surface,borderTop:`1px solid ${C.border}`,padding:"8px 20px calc(14px + env(safe-area-inset-bottom))",textAlign:"center",fontFamily:"monospace",fontSize:9,color:C.muted,display:"flex",justifyContent:"center",alignItems:"center",gap:24,flexWrap:"wrap"}}>
-        <span>WindFoil Weather Intelligence v3.52.0</span>
+        <span>WindFoil Weather Intelligence v3.52.1</span>
         {userEmail && <span style={{color:C.muted}}>{t('auth_logged_as')}: {userEmail}</span>}
         <span>Open-Meteo · ERA5 ECMWF · Rider-Input</span>
         <span>{t('footer_loc',{name:loc.name})}</span>

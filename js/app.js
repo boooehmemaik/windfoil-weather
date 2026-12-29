@@ -11,7 +11,7 @@ const TRANSLATIONS = {
     loading_connect: "Verbinde mit Open-Meteo\u2026",
     loading_demo_hint: "Bei Verbindungsproblemen werden Demo-Daten geladen",
     // Header
-    version_label: "Weather Intelligence \xB7 v3.52.0",
+    version_label: "Weather Intelligence \xB7 v3.52.1",
     sport_foil: "Wingfoiling",
     sport_kite: "Kitesurfing",
     // Loc bar
@@ -205,6 +205,15 @@ const TRANSLATIONS = {
     auth_pw_reset_ok: "E-Mail wurde gesendet. Bitte pr\xFCfe deinen Posteingang.",
     auth_pw_reset_err: "Fehler beim Senden. Bitte pr\xFCfe die E-Mail-Adresse.",
     auth_pw_reset_cancel: "Abbrechen",
+    auth_pw_new_title: "Neues Passwort festlegen",
+    auth_pw_new_label: "Neues Passwort (min. 10 Zeichen)",
+    auth_pw_new_repeat: "Neues Passwort wiederholen",
+    auth_pw_new_btn: "Passwort speichern",
+    auth_pw_new_short: "Das Passwort braucht mindestens 10 Zeichen.",
+    auth_pw_new_mismatch: "Die Passw\xF6rter stimmen nicht \xFCberein.",
+    auth_pw_new_fail: "Das Passwort konnte nicht ge\xE4ndert werden. Bitte versuche es erneut.",
+    auth_pw_new_ok: "Dein Passwort wurde ge\xE4ndert. Du kannst dich jetzt anmelden.",
+    auth_pw_link_expired: "Der Link ist abgelaufen oder wurde schon benutzt. Fordere einen neuen an.",
     // Feedback modal
     fb_modal_label: "Session-Feedback",
     fb_planed_q: "Bist du aufs Foil gekommen?",
@@ -326,7 +335,7 @@ const TRANSLATIONS = {
     loading_connect: "Connecting to Open-Meteo\u2026",
     loading_demo_hint: "Demo data will be used if connection fails",
     // Header
-    version_label: "Weather Intelligence \xB7 v3.52.0",
+    version_label: "Weather Intelligence \xB7 v3.52.1",
     sport_foil: "Wingfoiling",
     sport_kite: "Kitesurfing",
     // Loc bar
@@ -520,6 +529,15 @@ const TRANSLATIONS = {
     auth_pw_reset_ok: "E-mail sent. Please check your inbox.",
     auth_pw_reset_err: "Error sending. Please check the e-mail address.",
     auth_pw_reset_cancel: "Cancel",
+    auth_pw_new_title: "Set a new password",
+    auth_pw_new_label: "New password (min. 10 characters)",
+    auth_pw_new_repeat: "Repeat new password",
+    auth_pw_new_btn: "Save password",
+    auth_pw_new_short: "The password needs at least 10 characters.",
+    auth_pw_new_mismatch: "The passwords do not match.",
+    auth_pw_new_fail: "The password could not be changed. Please try again.",
+    auth_pw_new_ok: "Your password has been changed. You can sign in now.",
+    auth_pw_link_expired: "This link has expired or was already used. Request a new one.",
     // Feedback modal
     fb_modal_label: "Session feedback",
     fb_planed_q: "Did you get on the foil?",
@@ -1634,10 +1652,17 @@ function AuthGate({ children }) {
   const [pw, setPw] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  const [resetOpen, setResetOpen] = useState(false);
+  const [linkExpired] = useState(() => new URLSearchParams(window.location.search).get("error") === "INVALID_TOKEN");
+  const [resetOpen, setResetOpen] = useState(linkExpired);
   const [resetEmail, setResetEmail] = useState("");
   const [resetBusy, setResetBusy] = useState(false);
-  const [resetMsg, setResetMsg] = useState("");
+  const [resetMsg, setResetMsg] = useState(linkExpired ? "expired" : "");
+  const [resetToken, setResetToken] = useState(() => new URLSearchParams(window.location.search).get("token") || "");
+  const [newPw, setNewPw] = useState("");
+  const [newPw2, setNewPw2] = useState("");
+  const [newPwErr, setNewPwErr] = useState("");
+  const [newPwBusy, setNewPwBusy] = useState(false);
+  const [pwChanged, setPwChanged] = useState(false);
   const [agTheme, setAgTheme] = useState(() => loadStored("wf_theme", "dark"));
   useEffect(() => {
     function onStorage(e) {
@@ -1658,8 +1683,18 @@ function AuthGate({ children }) {
   useEffect(() => {
     fetch("/api/auth/get-session", { credentials: "include" }).then((r) => r.json()).then((d) => setSess(d && d.user ? d : false)).catch(() => setSess(false));
   }, []);
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const hasToken = url.searchParams.has("token");
+    const hasError = url.searchParams.get("error") === "INVALID_TOKEN";
+    if (!hasToken && !hasError) return;
+    if (hasToken) url.searchParams.delete("token");
+    if (hasError) url.searchParams.delete("error");
+    window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+  }, []);
   async function submit() {
     setErr("");
+    setPwChanged(false);
     setBusy(true);
     try {
       const url = mode === "signup" ? "/api/auth/sign-up/email" : "/api/auth/sign-in/email";
@@ -1694,13 +1729,56 @@ function AuthGate({ children }) {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: resetEmail })
+        body: JSON.stringify({ email: resetEmail, redirectTo: "/" })
       });
       setResetMsg(r.ok ? "ok" : "err");
     } catch {
       setResetMsg("err");
     } finally {
       setResetBusy(false);
+    }
+  }
+  function closeNewPw() {
+    setResetToken("");
+    setNewPw("");
+    setNewPw2("");
+    setNewPwErr("");
+  }
+  async function submitNewPw(e) {
+    e.preventDefault();
+    if (newPw.length < 10) {
+      setNewPwErr(t("auth_pw_new_short"));
+      return;
+    }
+    if (newPw !== newPw2) {
+      setNewPwErr(t("auth_pw_new_mismatch"));
+      return;
+    }
+    setNewPwErr("");
+    setNewPwBusy(true);
+    try {
+      const r = await fetch("/api/auth/reset-password", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ newPassword: newPw, token: resetToken })
+      });
+      const d = r.ok ? null : await r.json().catch(() => null);
+      if (!r.ok && d?.code !== "INVALID_TOKEN") {
+        setNewPwErr(t("auth_pw_new_fail"));
+        return;
+      }
+      if (sess) await doSignOut().catch(() => setSess(false));
+      closeNewPw();
+      setMode("signin");
+      setErr("");
+      setPwChanged(r.ok);
+      setResetOpen(!r.ok);
+      setResetMsg(r.ok ? "" : "expired");
+    } catch {
+      setNewPwErr(t("auth_server_err"));
+    } finally {
+      setNewPwBusy(false);
     }
   }
   const INP = {
@@ -1714,6 +1792,74 @@ function AuthGate({ children }) {
     fontSize: 16
   };
   const cardShadow = agTheme === "light" ? "0 8px 32px -8px rgba(0,0,0,.18)" : "0 30px 70px -30px rgba(0,0,0,.75)";
+  if (resetToken) return /* @__PURE__ */ React.createElement("div", { style: {
+    minHeight: "100dvh",
+    display: "grid",
+    placeItems: "center",
+    boxSizing: "border-box",
+    background: C.bg,
+    padding: "max(20px, env(safe-area-inset-top)) 20px max(20px, env(safe-area-inset-bottom))"
+  } }, /* @__PURE__ */ React.createElement("form", { onSubmit: submitNewPw, noValidate: true, style: {
+    width: "100%",
+    maxWidth: 380,
+    background: CA.deep,
+    border: `1px solid ${CA.line}`,
+    borderRadius: 18,
+    padding: 26,
+    boxShadow: cardShadow
+  } }, /* @__PURE__ */ React.createElement("div", { style: { fontSize: 13, letterSpacing: ".05em", color: CA.lift, fontWeight: 600, marginBottom: 6 } }, "WindFoil"), /* @__PURE__ */ React.createElement("h1", { style: { fontSize: 21, fontWeight: 600, color: CA.foam, margin: "0 0 20px" } }, t("auth_pw_new_title")), newPwErr && /* @__PURE__ */ React.createElement("p", { role: "alert", style: { color: CA.coral, fontSize: 13, margin: "0 0 12px" } }, newPwErr), [
+    ["wf-new-pw", "auth_pw_new_label", newPw, setNewPw],
+    ["wf-new-pw2", "auth_pw_new_repeat", newPw2, setNewPw2]
+  ].map(([id, label, value, setValue]) => /* @__PURE__ */ React.createElement("div", { key: id, style: { marginBottom: 12 } }, /* @__PURE__ */ React.createElement("label", { htmlFor: id, style: { display: "block", fontSize: 12, color: CA.haze, marginBottom: 6 } }, t(label)), /* @__PURE__ */ React.createElement(
+    "input",
+    {
+      id,
+      style: INP,
+      type: "password",
+      autoComplete: "new-password",
+      value,
+      onChange: (e) => setValue(e.target.value)
+    }
+  ))), /* @__PURE__ */ React.createElement(
+    "button",
+    {
+      type: "submit",
+      disabled: newPwBusy || sess === null,
+      style: {
+        width: "100%",
+        padding: 13,
+        border: "none",
+        borderRadius: 11,
+        cursor: "pointer",
+        marginTop: 8,
+        background: CA.lift,
+        color: "#fff",
+        fontWeight: 700,
+        fontSize: 14,
+        opacity: newPwBusy || sess === null ? 0.5 : 1
+      }
+    },
+    newPwBusy ? t("auth_btn_loading") : t("auth_pw_new_btn")
+  ), /* @__PURE__ */ React.createElement(
+    "button",
+    {
+      type: "button",
+      onClick: closeNewPw,
+      disabled: newPwBusy,
+      style: {
+        width: "100%",
+        padding: "10px 0",
+        marginTop: 8,
+        border: `1px solid ${CA.line}`,
+        borderRadius: 11,
+        cursor: "pointer",
+        background: "transparent",
+        color: CA.haze,
+        fontSize: 13
+      }
+    },
+    t("auth_pw_reset_cancel")
+  )));
   if (sess === null) return /* @__PURE__ */ React.createElement("div", { style: { minHeight: "100vh", display: "grid", placeItems: "center", background: CA.deep } }, /* @__PURE__ */ React.createElement("p", { style: { color: CA.haze, fontFamily: "monospace" } }, t("sess_checking")));
   if (!sess) return /* @__PURE__ */ React.createElement("div", { style: {
     minHeight: "100dvh",
@@ -1761,6 +1907,7 @@ function AuthGate({ children }) {
         setErr("");
         setResetOpen(false);
         setResetMsg("");
+        setPwChanged(false);
       },
       style: {
         flex: 1,
@@ -1775,7 +1922,15 @@ function AuthGate({ children }) {
       }
     },
     m === "signin" ? t("auth_tab_signin") : t("auth_tab_signup")
-  ))), err && /* @__PURE__ */ React.createElement("p", { style: { color: CA.coral, fontSize: 13, margin: "0 0 12px" } }, err), mode === "signup" && /* @__PURE__ */ React.createElement("div", { style: { marginBottom: 12 } }, /* @__PURE__ */ React.createElement("label", { style: { display: "block", fontSize: 12, color: CA.haze, marginBottom: 6 } }, t("auth_name_label")), /* @__PURE__ */ React.createElement(
+  ))), pwChanged && /* @__PURE__ */ React.createElement("p", { role: "status", style: {
+    fontSize: 13,
+    color: CA.foam,
+    margin: "0 0 12px",
+    background: `${C.go}22`,
+    border: `1px solid ${C.go}44`,
+    borderRadius: 8,
+    padding: "8px 10px"
+  } }, t("auth_pw_new_ok")), err && /* @__PURE__ */ React.createElement("p", { style: { color: CA.coral, fontSize: 13, margin: "0 0 12px" } }, err), mode === "signup" && /* @__PURE__ */ React.createElement("div", { style: { marginBottom: 12 } }, /* @__PURE__ */ React.createElement("label", { style: { display: "block", fontSize: 12, color: CA.haze, marginBottom: 6 } }, t("auth_name_label")), /* @__PURE__ */ React.createElement(
     "input",
     {
       style: INP,
@@ -1851,7 +2006,7 @@ function AuthGate({ children }) {
     border: `1px solid ${C.go}44`,
     borderRadius: 8,
     padding: "8px 10px"
-  } }, t("auth_pw_reset_ok")), resetMsg === "err" && /* @__PURE__ */ React.createElement("p", { style: { fontSize: 13, color: CA.coral, margin: "0 0 10px" } }, t("auth_pw_reset_err")), /* @__PURE__ */ React.createElement("div", { style: { display: "flex", gap: 8 } }, /* @__PURE__ */ React.createElement(
+  } }, t("auth_pw_reset_ok")), resetMsg === "expired" && /* @__PURE__ */ React.createElement("p", { role: "alert", style: { fontSize: 13, color: CA.coral, margin: "0 0 10px" } }, t("auth_pw_link_expired")), resetMsg === "err" && /* @__PURE__ */ React.createElement("p", { style: { fontSize: 13, color: CA.coral, margin: "0 0 10px" } }, t("auth_pw_reset_err")), /* @__PURE__ */ React.createElement("div", { style: { display: "flex", gap: 8 } }, /* @__PURE__ */ React.createElement(
     "button",
     {
       onClick: requestReset,
@@ -3440,7 +3595,7 @@ Alle Daten (Spots, Equipment, Sessions, Profil, Einstellungen) werden unwiderruf
     setCustom({ link: "", name: "" });
     setLinkError("");
     setShowLoc(false);
-  } }, t("loc_add_btn")), /* @__PURE__ */ React.createElement("div", { style: { fontSize: 10, color: C.dim, lineHeight: 1.5 } }, t("loc_add_hint")))))), /* @__PURE__ */ React.createElement("div", { style: { background: C.surface, borderTop: `1px solid ${C.border}`, padding: "8px 20px calc(14px + env(safe-area-inset-bottom))", textAlign: "center", fontFamily: "monospace", fontSize: 9, color: C.muted, display: "flex", justifyContent: "center", alignItems: "center", gap: 24, flexWrap: "wrap" } }, /* @__PURE__ */ React.createElement("span", null, "WindFoil Weather Intelligence v3.52.0"), userEmail && /* @__PURE__ */ React.createElement("span", { style: { color: C.muted } }, t("auth_logged_as"), ": ", userEmail), /* @__PURE__ */ React.createElement("span", null, "Open-Meteo \xB7 ERA5 ECMWF \xB7 Rider-Input"), /* @__PURE__ */ React.createElement("span", null, t("footer_loc", { name: loc.name })), /* @__PURE__ */ React.createElement("a", { href: "/sardinia.html", style: { color: C.sky, textDecoration: "none" } }, "\u{1F3DD} Sardinien"), /* @__PURE__ */ React.createElement("a", { href: "/sizilien.html", style: { color: C.sky, textDecoration: "none" } }, "\u{1F3DD} Sizilien"), /* @__PURE__ */ React.createElement("a", { href: "/spanien.html", style: { color: C.sky, textDecoration: "none" } }, "\u{1F1EA}\u{1F1F8} Spanien"), /* @__PURE__ */ React.createElement("a", { href: "/lefkada.html", style: { color: C.sky, textDecoration: "none" } }, "Lefkada"), /* @__PURE__ */ React.createElement("a", { href: "/peloponnes.html", style: { color: C.sky, textDecoration: "none" } }, "Peloponnes"), /* @__PURE__ */ React.createElement("a", { href: "/italia.html", style: { color: C.sky, textDecoration: "none" } }, "\u{1F1EE}\u{1F1F9} Italien"), /* @__PURE__ */ React.createElement("a", { href: "/vergleich.html", style: { color: C.sky, textDecoration: "none" } }, "Vergleich"), /* @__PURE__ */ React.createElement("a", { href: "/watcher.html", style: { color: C.sky, textDecoration: "none" } }, "\u{1F52D} Watcher"), /* @__PURE__ */ React.createElement("a", { href: "/alarm.html", style: { color: C.sky, textDecoration: "none" } }, "Windalarm"), /* @__PURE__ */ React.createElement("a", { href: "/logbuch.html", style: { color: C.sky, textDecoration: "none" } }, "Logbuch"), /* @__PURE__ */ React.createElement("a", { href: "/reise.html", style: { color: C.sky, textDecoration: "none" } }, "Reiseplaner"), /* @__PURE__ */ React.createElement("a", { href: "/help.html", style: { color: C.sky, textDecoration: "none" } }, t("footer_help")), /* @__PURE__ */ React.createElement("a", { href: "/impressum.html", style: { color: C.sky, textDecoration: "none" } }, "Impressum"), /* @__PURE__ */ React.createElement(
+  } }, t("loc_add_btn")), /* @__PURE__ */ React.createElement("div", { style: { fontSize: 10, color: C.dim, lineHeight: 1.5 } }, t("loc_add_hint")))))), /* @__PURE__ */ React.createElement("div", { style: { background: C.surface, borderTop: `1px solid ${C.border}`, padding: "8px 20px calc(14px + env(safe-area-inset-bottom))", textAlign: "center", fontFamily: "monospace", fontSize: 9, color: C.muted, display: "flex", justifyContent: "center", alignItems: "center", gap: 24, flexWrap: "wrap" } }, /* @__PURE__ */ React.createElement("span", null, "WindFoil Weather Intelligence v3.52.1"), userEmail && /* @__PURE__ */ React.createElement("span", { style: { color: C.muted } }, t("auth_logged_as"), ": ", userEmail), /* @__PURE__ */ React.createElement("span", null, "Open-Meteo \xB7 ERA5 ECMWF \xB7 Rider-Input"), /* @__PURE__ */ React.createElement("span", null, t("footer_loc", { name: loc.name })), /* @__PURE__ */ React.createElement("a", { href: "/sardinia.html", style: { color: C.sky, textDecoration: "none" } }, "\u{1F3DD} Sardinien"), /* @__PURE__ */ React.createElement("a", { href: "/sizilien.html", style: { color: C.sky, textDecoration: "none" } }, "\u{1F3DD} Sizilien"), /* @__PURE__ */ React.createElement("a", { href: "/spanien.html", style: { color: C.sky, textDecoration: "none" } }, "\u{1F1EA}\u{1F1F8} Spanien"), /* @__PURE__ */ React.createElement("a", { href: "/lefkada.html", style: { color: C.sky, textDecoration: "none" } }, "Lefkada"), /* @__PURE__ */ React.createElement("a", { href: "/peloponnes.html", style: { color: C.sky, textDecoration: "none" } }, "Peloponnes"), /* @__PURE__ */ React.createElement("a", { href: "/italia.html", style: { color: C.sky, textDecoration: "none" } }, "\u{1F1EE}\u{1F1F9} Italien"), /* @__PURE__ */ React.createElement("a", { href: "/vergleich.html", style: { color: C.sky, textDecoration: "none" } }, "Vergleich"), /* @__PURE__ */ React.createElement("a", { href: "/watcher.html", style: { color: C.sky, textDecoration: "none" } }, "\u{1F52D} Watcher"), /* @__PURE__ */ React.createElement("a", { href: "/alarm.html", style: { color: C.sky, textDecoration: "none" } }, "Windalarm"), /* @__PURE__ */ React.createElement("a", { href: "/logbuch.html", style: { color: C.sky, textDecoration: "none" } }, "Logbuch"), /* @__PURE__ */ React.createElement("a", { href: "/reise.html", style: { color: C.sky, textDecoration: "none" } }, "Reiseplaner"), /* @__PURE__ */ React.createElement("a", { href: "/help.html", style: { color: C.sky, textDecoration: "none" } }, t("footer_help")), /* @__PURE__ */ React.createElement("a", { href: "/impressum.html", style: { color: C.sky, textDecoration: "none" } }, "Impressum"), /* @__PURE__ */ React.createElement(
     "button",
     {
       onClick: openAdminModal,

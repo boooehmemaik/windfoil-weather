@@ -1,3 +1,9 @@
+## v3.52.1 (2026-12-29)
+**FIX(auth): Passwort zurücksetzen funktioniert — Link-Ziel und Formular ergänzt**
+- Reset-Anfrage schickt jetzt `redirectTo`; vorher endete jeder Link aus der E-Mail mit `INVALID_TOKEN`
+- Neues Formular „Neues Passwort festlegen“ (DE/EN), Token wird sofort aus der Adresszeile entfernt
+- Abgelaufene oder benutzte Links zeigen eine verständliche Meldung samt „Reset-Link senden“
+
 ## v3.52.0 (2026-12-07)
 **FEAT(sardinia): Spot Costa Rei — Sardinien-Seiten, Vergleich, Watcher, Reiseplanung**
 - Neuer Spot `s_costa_rei` (Südostküste bei Muravera, Ostexposition, Scirocco/Levante auflandig bis sideshore) in `spots.json` unter Sardinien
