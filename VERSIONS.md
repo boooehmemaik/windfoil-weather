@@ -1,3 +1,7 @@
+## v3.52.2 (2026-12-30)
+**FIX(auth): Passwort-Reset meldet alle bestehenden Sitzungen ab**
+- `revokeSessionsOnPasswordReset` aktiv — nach einem Reset per E-Mail ist auf jedem Gerät eine neue Anmeldung nötig
+
 ## v3.52.1 (2026-12-29)
 **FIX(auth): Passwort zurücksetzen funktioniert — Link-Ziel und Formular ergänzt**
 - Reset-Anfrage schickt jetzt `redirectTo`; vorher endete jeder Link aus der E-Mail mit `INVALID_TOKEN`
